@@ -50,6 +50,70 @@ a {
     color: var(--link);
 }
 
+form {
+    margin: 1rem 0;
+}
+
+label {
+    display: block;
+    margin-top: 0.8rem;
+    font-weight: bold;
+}
+
+input,
+select,
+textarea {
+    display: block;
+    width: 100%;
+    max-width: 28rem;
+    margin-top: 0.25rem;
+    padding: 0.45rem;
+    font: inherit;
+    color: var(--ink);
+    background: #ffffff;
+    border: 1px solid #1b1f24;
+}
+
+button {
+    margin-top: 1rem;
+    padding: 0.5rem 1rem;
+    font: inherit;
+    color: #ffffff;
+    background: var(--brand);
+    border: 0;
+}
+
+.choices {
+    margin-top: 0.25rem;
+}
+
+.choices label {
+    font-weight: normal;
+    margin-top: 0.35rem;
+}
+
+.choices input {
+    display: inline;
+    width: auto;
+    margin-right: 0.4rem;
+}
+
+.table-wrap {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th,
+td {
+    text-align: left;
+    padding: 0.4rem;
+    border-bottom: 1px solid #1b1f24;
+}
+
 .message {
     color: var(--ok);
     font-weight: bold;

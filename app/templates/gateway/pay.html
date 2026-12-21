@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Pay{% endblock %}
+{% block content %}
+<h1>Pay online</h1>
+<p>{{ enrollment.course_name }} at {{ enrollment.academy_name }}</p>
+<p>Batch: {{ enrollment.batch_name }} ({{ enrollment.days }} {{ enrollment.start_time }}-{{ enrollment.end_time }})</p>
+<p>Fee: Rs {{ enrollment.fee }}</p>
+<form method="post" action="/pay/{{ enrollment.enrollment_id }}">
+    <label for="method">Payment method</label>
+    <select id="method" name="method">
+        {% for item in methods %}
+        <option value="{{ item }}">{{ item }}</option>
+        {% endfor %}
+    </select>
+    <label for="outcome">Mock result (for testing)</label>
+    <select id="outcome" name="outcome">
+        <option value="paid">Paid</option>
+        <option value="declined">Declined</option>
+        <option value="unconfirmed">Unconfirmed</option>
+        <option value="slow">Slow (timeout)</option>
+    </select>
+    <button type="submit">Pay</button>
+</form>
+{% endblock %}

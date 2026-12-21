@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Staff{% endblock %}
+{% block content %}
+<h1>Staff</h1>
+{% if confirm %}
+<p>{{ confirm.name }} already has a teacher account. Link that teacher to your academy?</p>
+<form method="post" action="/academy/staff">
+    <input type="hidden" name="name" value="{{ form.name }}">
+    <input type="hidden" name="email" value="{{ form.email }}">
+    <input type="hidden" name="mobile" value="{{ form.mobile }}">
+    <input type="hidden" name="role" value="{{ form.role }}">
+    <input type="hidden" name="qualification" value="{{ form.qualification }}">
+    <input type="hidden" name="subjects" value="{{ form.subjects }}">
+    <input type="hidden" name="experience" value="{{ form.experience }}">
+    <input type="hidden" name="confirm_link" value="yes">
+    <button type="submit">Link this teacher</button>
+</form>
+{% else %}
+<h2>Add a teacher or front desk user</h2>
+<form method="post" action="/academy/staff">
+    <label for="name">Name</label>
+    <input id="name" name="name" required value="{{ form.name }}">
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" required value="{{ form.email }}">
+    <label for="mobile">Mobile</label>
+    <input id="mobile" name="mobile" required value="{{ form.mobile }}">
+    <label for="role">Role</label>
+    <select id="role" name="role">
+        <option value="teacher" {% if form.role == "teacher" %}selected{% endif %}>Teacher</option>
+        <option value="front_desk" {% if form.role == "front_desk" %}selected{% endif %}>Front desk</option>
+    </select>
+    <label for="qualification">Qualification (teachers)</label>
+    <input id="qualification" name="qualification" value="{{ form.qualification }}">
+    <label for="subjects">Subjects (teachers)</label>
+    <input id="subjects" name="subjects" value="{{ form.subjects }}">
+    <label for="experience">Experience (teachers)</label>
+    <input id="experience" name="experience" value="{{ form.experience }}">
+    <button type="submit">Add staff</button>
+</form>
+{% endif %}
+<h2>Current staff</h2>
+{% if staff %}
+{% for person in staff %}
+<section>
+    <h3>{{ person.name }} — {{ person.role }} ({{ person.status }})</h3>
+    <p>{{ person.email }} · {{ person.mobile }}</p>
+    <form method="post" action="/academy/staff/{{ person.id }}/update">
+        <label for="name-{{ person.id }}">Name</label>
+        <input id="name-{{ person.id }}" name="name" required value="{{ person.name }}">
+        <label for="mobile-{{ person.id }}">Mobile</label>
+        <input id="mobile-{{ person.id }}" name="mobile" required value="{{ person.mobile }}">
+        {% if person.role == "teacher" %}
+        <label for="qualification-{{ person.id }}">Qualification</label>
+        <input id="qualification-{{ person.id }}" name="qualification" required value="{{ person.qualification }}">
+        <label for="subjects-{{ person.id }}">Subjects</label>
+        <input id="subjects-{{ person.id }}" name="subjects" required value="{{ person.subjects }}">
+        <label for="experience-{{ person.id }}">Experience</label>
+        <input id="experience-{{ person.id }}" name="experience" required value="{{ person.experience }}">
+        {% endif %}
+        <button type="submit">Save</button>
+    </form>
+    {% if person.status == "active" %}
+    <form method="post" action="/academy/staff/{{ person.id }}/deactivate">
+        <button type="submit">Deactivate</button>
+    </form>
+    {% endif %}
+</section>
+{% endfor %}
+{% else %}
+<p>No staff have been added yet.</p>
+{% endif %}
+{% endblock %}

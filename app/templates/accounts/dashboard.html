@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+<p>Signed in as {{ user.name }}.</p>
+{% if academy_note %}
+<p>{{ academy_note }}</p>
+{% endif %}
+{% if notices %}
+<h2>Notifications</h2>
+<ul>
+    {% for notice in notices %}
+    <li>{{ notice.created_at }} — {{ notice.message }} ({{ notice.status }})</li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% if user.role == "student" %}
+<ul>
+    <li><a href="/my-courses">My courses</a></li>
+    <li><a href="/academies">Browse academies</a></li>
+    <li><a href="/pay/1">Pay for a pending enrollment</a></li>
+</ul>
+{% elif user.role == "academy_admin" %}
+<ul>
+    <li><a href="/academy/profile">Academy profile</a></li>
+    <li><a href="/academy/courses">Courses</a></li>
+    <li><a href="/academy/batches">Batches</a></li>
+    <li><a href="/academy/staff">Staff</a></li>
+    <li><a href="/academy/enrollments">Enrollments</a></li>
+    <li><a href="/academy/reports">Reports</a></li>
+</ul>
+{% elif user.role == "front_desk" %}
+<ul>
+    <li><a href="/frontdesk/walkin">Walk-in enrollment</a></li>
+    <li><a href="/frontdesk/cash">Cash payment</a></li>
+    <li><a href="/frontdesk/verify">Check a receipt</a></li>
+    <li><a href="/receipts">Receipts</a></li>
+    <li><a href="/frontdesk/class-lists">Class lists</a></li>
+</ul>
+{% elif user.role == "teacher" %}
+<ul>
+    <li><a href="/teacher/classes">My classes</a></li>
+    <li><a href="/timetable">Timetable</a></li>
+</ul>
+{% elif user.role == "platform_admin" %}
+<ul>
+    <li><a href="/platform/registrations">Academy registrations</a></li>
+</ul>
+{% endif %}
+{% endblock %}

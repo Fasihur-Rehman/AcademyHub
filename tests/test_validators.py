@@ -84,6 +84,24 @@ def test_different_days_do_not_overlap():
     assert clash is False
 
 
+def test_programs_and_documents_follow_the_fixed_rules():
+    """A program must be one of the four, and a document must be a small PDF or image."""
+    from app.validators import check_document, check_programs
+
+    ok, message = check_programs(["Computer Science", "Arts"])
+    assert ok is True
+    assert message == "Computer Science, Arts"
+    ok, message = check_programs(["History"])
+    assert ok is False
+    assert "Pre-Medical" in message
+    ok, message = check_document("notes.txt", b"hello")
+    assert ok is False
+    assert "PDF" in message
+    ok, message = check_document("proof.png", b"x" * (5 * 1024 * 1024 + 1))
+    assert ok is False
+    assert "5 MB" in message
+
+
 def test_end_time_must_be_later_than_the_start():
     """A reversed range is rejected instead of being treated as a normal class."""
     with pytest.raises(ValidationError):
