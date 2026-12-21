@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block title %}Record cash payment - AcademyHub{% endblock %}
+
+{% block content %}
+<h1>Record cash payment</h1>
+<p>Confirm cash received for a pending enrollment at your academy.</p>
+
+<h2>Record by enrollment ID</h2>
+<form method="post" action="/frontdesk/cash">
+    <p>
+        <label for="enrollment_id">Enrollment ID</label><br>
+        <input id="enrollment_id" name="enrollment_id" type="text" value="{{ submitted_enrollment_id }}" placeholder="e.g. 12">
+    </p>
+    <p>
+        <label for="reference">Receipt note / reference (optional)</label><br>
+        <input id="reference" name="reference" type="text" maxlength="100" value="{{ submitted_reference }}" placeholder="e.g. desk-slip-4">
+    </p>
+    <button type="submit">Mark cash paid</button>
+</form>
+
+<h2>Pending holds</h2>
+{% if pending %}
+<table>
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Student</th>
+            <th>Course &amp; batch</th>
+            <th>Fee</th>
+            <th>Payment</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in pending %}
+        <tr>
+            <td>#{{ row.enrollment_id }}</td>
+            <td>{{ row.student_name }}{% if row.student_mobile %}<br>{{ row.student_mobile }}{% endif %}</td>
+            <td>{{ row.course_name }} ({{ row.batch_name }})<br>{{ row.days }}, {{ row.start_time }} - {{ row.end_time }}</td>
+            <td>Rs. {{ row.fee }}</td>
+            <td>{{ row.payment_status }}</td>
+            <td>
+                <form method="post" action="/frontdesk/cash">
+                    <input type="hidden" name="enrollment_id" value="{{ row.enrollment_id }}">
+                    <button type="submit">Collect cash</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>No active pending holds waiting for cash right now.</p>
+{% endif %}
+
+<p><a href="/frontdesk/walkin">Register a walk-in student</a> | <a href="/receipts">View receipts</a></p>
+{% endblock %}

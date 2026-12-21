@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}My courses - AcademyHub{% endblock %}
+
+{% block content %}
+<h1>My courses</h1>
+<p><a href="/receipts">View all receipts</a></p>
+
+{% if enrollments %}
+<table>
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Course &amp; batch</th>
+            <th>Academy</th>
+            <th>Schedule</th>
+            <th>Fee</th>
+            <th>Status</th>
+            <th>Payment</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for item in enrollments %}
+        <tr>
+            <td>#{{ item.enrollment_id }}</td>
+            <td>{{ item.course_name }} ({{ item.batch_name }})<br>{{ item.teacher_name }}</td>
+            <td>{{ item.academy_name }}</td>
+            <td>{{ item.days }}, {{ item.start_time }} - {{ item.end_time }}</td>
+            <td>Rs. {{ item.fee }}</td>
+            <td>{{ item.status }}</td>
+            <td>{{ item.payment_status }}</td>
+            <td>
+                {% if item.enrollment_id in receipt_map %}
+                    {% set r = receipt_map[item.enrollment_id] %}
+                    <a href="/receipts/{{ r.id }}">Receipt &amp; QR</a>
+                    (<a href="/receipts/{{ r.id }}/pdf">PDF</a>)
+                {% elif item.status == "pending" %}
+                    Pay cash at desk with ID #{{ item.enrollment_id }}
+                {% else %}
+                    -
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>You have not enrolled in any batches yet. <a href="/academies">Browse academies</a>.</p>
+{% endif %}
+{% endblock %}
