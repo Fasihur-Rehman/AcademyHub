@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}AcademyHub{% endblock %}</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header>
+        <p class="brand"><a href="/">AcademyHub</a></p>
+        <nav>
+            {% if user %}
+                <a href="/dashboard">Dashboard</a>
+                {% if user.role == "student" %}
+                    <a href="/my-courses">My courses</a>
+                {% elif user.role == "academy_admin" %}
+                    <a href="/academy/profile">Profile</a>
+                    <a href="/academy/courses">Courses</a>
+                    <a href="/academy/batches">Batches</a>
+                    <a href="/academy/staff">Staff</a>
+                    <a href="/academy/enrollments">Enrollments</a>
+                    <a href="/academy/reports">Reports</a>
+                {% elif user.role == "front_desk" %}
+                    <a href="/frontdesk/class-lists">Class lists</a>
+                    <a href="/frontdesk/walkin">Walk-in</a>
+                    <a href="/frontdesk/cash">Cash</a>
+                    <a href="/frontdesk/verify">Verify</a>
+                    <a href="/receipts">Receipts</a>
+                {% elif user.role == "teacher" %}
+                    <a href="/teacher/classes">Classes</a>
+                    <a href="/timetable">Timetable</a>
+                {% elif user.role == "platform_admin" %}
+                    <a href="/platform/registrations">Registrations</a>
+                {% endif %}
+                <a href="/logout">Log out</a>
+            {% else %}
+                <a href="/academies">Academies</a>
+                <a href="/notices">Notices</a>
+                <a href="/login">Log in</a>
+                <a href="/register">Register</a>
+                <a href="/register-academy">Register an academy</a>
+            {% endif %}
+        </nav>
+    </header>
+    <main>
+        {% if message %}
+            <p class="message">{{ message }}</p>
+        {% endif %}
+        {% if error %}
+            <p class="error">{{ error }}</p>
+        {% endif %}
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>
