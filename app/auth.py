@@ -49,6 +49,32 @@ def get_academy_id(user):
     return academy_id
 
 
+def require_approved_academy(user):
+    """Return the academy id only when that academy is approved."""
+    academy_id = get_academy_id(user)
+    if _academy_status(academy_id) != "approved":
+        raise NotAllowedError(
+            "This academy is not approved yet. Wait for a platform admin before managing it.",
+            logged_in=True,
+        )
+    return academy_id
+
+
+def _academy_status(academy_id):
+    """Read one academy status."""
+    connection = get_connection()
+    try:
+        row = connection.execute(
+            "SELECT status FROM academies WHERE id = ?",
+            (academy_id,),
+        ).fetchone()
+    finally:
+        connection.close()
+    if row is None:
+        return None
+    return row["status"]
+
+
 def _demand_password_change(request, user):
     """Block every page except password change and logout."""
     if not user["must_change_password"]:
