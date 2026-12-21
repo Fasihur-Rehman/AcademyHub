@@ -5,9 +5,10 @@ from fastapi.responses import RedirectResponse
 
 from app.auth import get_academy_id, require_role
 from app.errors import ValidationError
-from app.services.accounts import create_user
-from app.services.enrollment import create_enrollment, list_student_enrollments
+from app.services.enrollment import list_student_enrollments
 from app.services.payments import (
+    create_walkin_enrollment,
+    find_students_by_mobile,
     get_enrollment_fee_for_academy,
     get_open_academy_batch,
     get_student_receipt_map,
@@ -85,26 +86,24 @@ def cash_submit(
 
 
 @router.get("/frontdesk/walkin")
-def walkin_page(request: Request):
-    """Show the walk-in student registration and enrollment form."""
+def walkin_page(request: Request, mobile: str = ""):
+    """Show the walk-in form and optionally look up existing students by mobile."""
     user = require_role(request, *DESK_ROLES)
     academy_id = get_academy_id(user)
-    context = page_data(request, user=user)
-    context.update(
-        {
-            "batches": list_open_academy_batches(academy_id),
-            "levels": LEVELS,
-            "form": {
-                "name": "",
-                "mobile": "",
-                "level": "",
-                "batch_id": "",
-                "reference": "",
-                "collect_cash": "1",
-            },
-        }
-    )
-    return templates.TemplateResponse(request, "payments/walkin.html", context)
+    matches = []
+    error = None
+    message = None
+    if mobile.strip():
+        try:
+            matches = find_students_by_mobile(mobile)
+            if matches:
+                message = "Existing students found for this mobile. Select one or register a new sibling."
+            else:
+                message = "No existing student found with this mobile number."
+        except ValidationError as exc:
+            error = str(exc)
+    form_data = _walkin_form(mobile=mobile.strip())
+    return _render_walkin(request, user, academy_id, form_data, matches, message, error)
 
 
 @router.post("/frontdesk/walkin")
@@ -114,58 +113,105 @@ def walkin_submit(
     mobile: str = Form(""),
     level: str = Form(""),
     batch_id: str = Form(""),
+    student_id: str = Form(""),
+    confirm_new: str = Form(""),
     collect_cash: str = Form(""),
     reference: str = Form(""),
 ):
-    """Create a walk-in student, reserve a seat, and optionally record cash."""
+    """Enroll an existing student by mobile match or create a new walk-in student."""
     user = require_role(request, *DESK_ROLES)
     academy_id = get_academy_id(user)
-    form_data = {
-        "name": name.strip(),
-        "mobile": mobile.strip(),
-        "level": level.strip(),
-        "batch_id": batch_id.strip(),
-        "reference": reference.strip(),
-        "collect_cash": collect_cash,
-    }
+    form_data = _walkin_form(
+        name=name.strip(),
+        mobile=mobile.strip(),
+        level=level.strip(),
+        batch_id=batch_id.strip(),
+        student_id=student_id.strip(),
+        confirm_new=confirm_new,
+        collect_cash=collect_cash,
+        reference=reference.strip(),
+    )
+    matches = []
     try:
         parsed_batch_id = _parse_positive_int(batch_id, "batch")
         batch = get_open_academy_batch(parsed_batch_id, academy_id)
-        student_id = create_user(
+        chosen_id = _parse_optional_student_id(student_id)
+        if chosen_id is None:
+            matches = find_students_by_mobile(form_data["mobile"])
+            if matches and confirm_new != "1":
+                return _render_walkin(
+                    request,
+                    user,
+                    academy_id,
+                    form_data,
+                    matches,
+                    message="Students already use this mobile number. Confirm the right name or register a new student.",
+                    status_code=200,
+                )
+        enrollment_id = create_walkin_enrollment(
             form_data["name"],
-            None,
             form_data["mobile"],
-            None,
-            "student",
-            form_data["level"] or None,
+            form_data["level"],
+            parsed_batch_id,
+            student_id=chosen_id,
         )
-        enrollment_id = create_enrollment(student_id, parsed_batch_id)
     except ValidationError as exc:
-        context = page_data(request, user=user, error=str(exc))
-        context.update(
-            {
-                "batches": list_open_academy_batches(academy_id),
-                "levels": LEVELS,
-                "form": form_data,
-            }
+        return _render_walkin(
+            request, user, academy_id, form_data, matches, error=str(exc), status_code=400
         )
-        return templates.TemplateResponse(
-            request, "payments/walkin.html", context, status_code=400
-        )
+    return _finish_walkin_payment(user, enrollment_id, batch["fee"], collect_cash, reference)
+
+
+def _walkin_form(**overrides):
+    """Build default walk-in form fields with overrides applied."""
+    data = {
+        "name": "",
+        "mobile": "",
+        "level": "",
+        "batch_id": "",
+        "student_id": "",
+        "confirm_new": "",
+        "reference": "",
+        "collect_cash": "1",
+    }
+    data.update(overrides)
+    return data
+
+
+def _parse_optional_student_id(value):
+    """Return a positive integer student id, or None when creating a new student."""
+    text = str(value).strip()
+    if not text or text == "new":
+        return None
+    return _parse_positive_int(text, "existing student")
+
+
+def _render_walkin(request, user, academy_id, form_data, matches, message=None, error=None, status_code=200):
+    """Render the walk-in page with open batches and optional mobile matches."""
+    context = page_data(request, user=user, message=message, error=error)
+    context.update(
+        {
+            "batches": list_open_academy_batches(academy_id),
+            "levels": LEVELS,
+            "matches": matches,
+            "form": form_data,
+        }
+    )
+    return templates.TemplateResponse(
+        request, "payments/walkin.html", context, status_code=status_code
+    )
+
+
+def _finish_walkin_payment(user, enrollment_id, fee, collect_cash, reference):
+    """Optionally take cash immediately or send the desk to the cash page."""
     if collect_cash == "1":
         try:
             receipt_id = record_payment(
-                enrollment_id,
-                batch["fee"],
-                "cash",
-                staff_id=user["id"],
-                reference=reference,
+                enrollment_id, fee, "cash", staff_id=user["id"], reference=reference
             )
             return RedirectResponse(url=f"/receipts/{receipt_id}", status_code=303)
         except ValidationError:
-            return RedirectResponse(
-                url=f"/frontdesk/cash?held={enrollment_id}", status_code=303
-            )
+            pass
     return RedirectResponse(
         url=f"/frontdesk/cash?held={enrollment_id}", status_code=303
     )
