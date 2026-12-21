@@ -29,7 +29,7 @@ def my_courses(request: Request):
     user = require_role(request, "student")
     enrollments = list_student_enrollments(user["id"])
     receipt_map = get_student_receipt_map(user["id"])
-    context = page_data(request, user=user)
+    context = page_data(request, user=user, message=request.session.pop("message", None))
     context.update({"enrollments": enrollments, "receipt_map": receipt_map})
     return templates.TemplateResponse(request, "payments/my_courses.html", context)
 
