@@ -2,6 +2,7 @@
 
 import logging
 import sqlite3
+from datetime import datetime, timedelta
 
 from app.database import get_connection
 from app.utils import current_time
@@ -36,3 +37,75 @@ def notify(user_id, message):
     finally:
         if connection is not None:
             connection.close()
+
+
+def list_user_notifications(user_id):
+    """Return this person's notices, newest first."""
+    connection = get_connection()
+    try:
+        rows = connection.execute(
+            """
+            SELECT message, status, created_at
+            FROM notifications
+            WHERE user_id = ?
+            ORDER BY id DESC
+            """,
+            (user_id,),
+        ).fetchall()
+    finally:
+        connection.close()
+    return [dict(row) for row in rows]
+
+
+def send_pending_notifications():
+    """Mark due pending notices as sent, or failed after three tries."""
+    connection = get_connection()
+    try:
+        rows = connection.execute(
+            """
+            SELECT id, attempts, created_at
+            FROM notifications
+            WHERE status = 'pending' AND attempts < 3
+            """
+        ).fetchall()
+        for row in rows:
+            if _due(row):
+                _attempt(connection, row)
+        connection.commit()
+    except sqlite3.Error:
+        connection.rollback()
+        logger.exception("Pending notifications could not be sent.")
+    finally:
+        connection.close()
+
+
+def _due(row):
+    """Wait five minutes between each try."""
+    try:
+        created = datetime.strptime(row["created_at"], "%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return False
+    wait = timedelta(minutes=5 * row["attempts"])
+    return datetime.now() >= created + wait
+
+
+def _attempt(connection, row):
+    """Simulate a send. Three failures mark the notice as failed."""
+    try:
+        _simulate_send()
+        connection.execute(
+            "UPDATE notifications SET status = 'sent', attempts = attempts + 1 WHERE id = ?",
+            (row["id"],),
+        )
+    except RuntimeError:
+        attempts = row["attempts"] + 1
+        status = "failed" if attempts >= 3 else "pending"
+        connection.execute(
+            "UPDATE notifications SET status = ?, attempts = ? WHERE id = ?",
+            (status, attempts, row["id"]),
+        )
+
+
+def _simulate_send():
+    """Stand in for SMS. Tests can replace this to force a failure."""
+    return True

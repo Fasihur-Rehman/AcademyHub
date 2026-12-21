@@ -18,6 +18,26 @@ On macOS or Linux, use `.venv/bin/pip` and `.venv/bin/python`. When `make` is av
 
 Sample accounts come from `seed.py`. Set `ACADEMYHUB_DEMO_PASSWORD` first, or let the script ask for a password. That password is not stored in the repository. The session secret is read from `ACADEMYHUB_SECRET` or from a local `secret.key` file, which is also left out of Git.
 
+Fasih's pages that are ready to try:
+
+- `/register`, `/login`, `/logout`, `/change-password`, `/dashboard`
+- `/register-academy` and `/platform/registrations`
+- `/academy/staff`
+- `/pay/1` (uses Khizer's temporary enrollment list until his work is merged)
+- `POST /mock-gateway/pay` and `POST /mock-gateway/refund`
+
+Haseeb's public pages and Khizer's enrollment pages are still empty routers until those branches are merged. Browse links in the menu will open a "not found" page until then.
+
+To build a Windows program after Python is installed:
+
+```
+.venv\Scripts\pyinstaller --noconfirm --onefile --name AcademyHub --add-data "app/templates;app/templates" --add-data "app/static;app/static" --add-data "app/schema.sql;app/schema.sql" run.py
+```
+
+Copy `dist\AcademyHub.exe` to a folder on a PC without Python. The first run writes `academyhub.db` and `secret.key` next to the exe. Set `ACADEMYHUB_DEMO_PASSWORD`, then run `seed.py` on a machine that has Python if you need sample accounts before packaging, or create accounts on the Register page.
+
+Manual checks on a PC without Python: open the exe, register a student, log in, log out, register an academy, approve it as the platform admin, add a teacher, and open the pay page.
+
 ## Group Members
 
 - Fasih Ur Rehman (Fasihur-Rehman) — shared foundation, accounts, academy approval, staff accounts, and integration
@@ -26,8 +46,8 @@ Sample accounts come from `seed.py`. Set `ACADEMYHUB_DEMO_PASSWORD` first, or le
 
 ## Current Project Status
 
-The shared skeleton is in place on the `feature/fasih-module` branch. It includes the database schema, connection and audit helpers, role checks, validators, the page layout, empty routers for every team member, and temporary stand-ins for Haseeb's and Khizer's shared functions. Register, login, academy approval, and staff pages are the next work. The mock payment gateway and notification sender come after that.
+Fasih's Stage 1, Stage 2, and Stage 3 work is on `feature/fasih-module`. Students can register and log in. An academy can apply and a platform admin can approve or reject it. An approved academy can add staff. A mock payment gateway answers paid, declined, or slow. Notices are stored and shown on the dashboard. A background job every five minutes cancels old holds, retries unconfirmed payments, and sends pending notices.
+
+Haseeb's course pages and Khizer's enrollment and receipt pages are not in this branch yet. Shared calls to `get_teacher_batches`, `record_payment`, `save_payment_attempt`, and `expire_old_holds` still use the `# TEMP` stand-ins from Step 0.
 
 The computer used for this setup has Python 3.14. The project target remains Python 3.12, and the packages are pinned from the versions installed here.
-
-The requirements file already in the repository still describes an earlier robot-configurator idea. AcademyHub follows the team work-division documents, not that draft.
