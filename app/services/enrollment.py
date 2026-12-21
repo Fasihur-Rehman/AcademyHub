@@ -202,44 +202,86 @@ def get_student_hold(student_id, enrollment_id, batch_id):
         connection.close()
 
 
+PAYMENT_STATUS_SQL = """
+    COALESCE(
+        (
+            SELECT p.status
+            FROM payments p
+            WHERE p.enrollment_id = enrollments.id
+            ORDER BY CASE p.status
+                WHEN 'paid' THEN 1
+                WHEN 'unconfirmed' THEN 2
+                WHEN 'declined' THEN 3
+                ELSE 4
+            END, p.id DESC
+            LIMIT 1
+        ),
+        'none'
+    )
+"""
+
+
 def list_student_enrollments(student_id):
-    """Return one fixed enrollment. # TEMP until Stage 2."""
+    """Return a student's enrollments with schedule, fee, and payment status."""
     if student_id is None:
         return []
-    return [
-        {
-            "enrollment_id": 1,
-            "status": "pending",
-            "payment_status": "none",
-            "created_at": "2026-01-05 09:00:00",
-            "batch_id": 1,
-            "batch_name": "Morning A",
-            "days": "Mon,Wed,Fri",
-            "start_time": "15:00",
-            "end_time": "16:30",
-            "course_name": "Programming Fundamentals",
-            "academy_name": "City Academy",
-            "teacher_name": "Sample Teacher",
-            "fee": 5000,
-        }
-    ]
+    connection = get_connection()
+    try:
+        rows = connection.execute(
+            f"""
+            SELECT enrollments.id AS enrollment_id,
+                   enrollments.status,
+                   {PAYMENT_STATUS_SQL} AS payment_status,
+                   enrollments.created_at,
+                   batches.id AS batch_id,
+                   batches.name AS batch_name,
+                   batches.days,
+                   batches.start_time,
+                   batches.end_time,
+                   courses.name AS course_name,
+                   academies.name AS academy_name,
+                   teachers.name AS teacher_name,
+                   courses.fee
+            FROM enrollments
+            JOIN batches ON batches.id = enrollments.batch_id
+            JOIN courses ON courses.id = batches.course_id
+            JOIN academies ON academies.id = courses.academy_id
+            JOIN users AS teachers ON teachers.id = batches.teacher_id
+            WHERE enrollments.student_id = ?
+            ORDER BY enrollments.id DESC
+            """,
+            (student_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        connection.close()
 
 
 def list_batch_students(batch_id):
-    """Return one fixed student row. # TEMP until Stage 2."""
-    _unused(batch_id, None)
-    return [
-        {
-            "enrollment_id": 1,
-            "student_id": 1,
-            "name": "Sample Student",
-            "mobile": "03001234567",
-            "status": "pending",
-            "payment_status": "none",
-        }
-    ]
-
-
-def _unused(first, second):
-    """Keep the shared argument names until the real queries are added."""
-    return (first, second)
+    """Return pending and active students enrolled in one batch."""
+    if batch_id is None:
+        return []
+    connection = get_connection()
+    try:
+        rows = connection.execute(
+            f"""
+            SELECT enrollments.id AS enrollment_id,
+                   users.id AS student_id,
+                   users.name,
+                   users.mobile,
+                   enrollments.status,
+                   {PAYMENT_STATUS_SQL} AS payment_status
+            FROM enrollments
+            JOIN users ON users.id = enrollments.student_id
+            WHERE enrollments.batch_id = ?
+              AND enrollments.status IN ('pending', 'active')
+            ORDER BY CASE enrollments.status
+                WHEN 'active' THEN 1
+                ELSE 2
+            END, users.name, enrollments.id
+            """,
+            (batch_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        connection.close()

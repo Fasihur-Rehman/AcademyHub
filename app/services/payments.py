@@ -1,10 +1,12 @@
 """Payment recording, receipts, and failed or unconfirmed online attempts."""
 
+import datetime
 import secrets
 
 from app.database import get_connection, log_action
-from app.errors import NotFoundError, ValidationError
-from app.services.enrollment import expire_old_holds
+from app.errors import NotAllowedError, NotFoundError, ValidationError
+from app.services.catalog import seats_left
+from app.services.enrollment import HOLD_HOURS, TIME_FORMAT, expire_old_holds
 from app.services.notifications import notify
 from app.utils import current_time
 
@@ -235,3 +237,168 @@ def _notify_attempt(enrollment, method, status):
             "Your seat hold is paused from auto-expiry while the payment is checked."
         )
     notify(enrollment["student_id"], text)
+
+def list_pending_academy_enrollments(academy_id):
+    """Return payable pending enrollments for one academy (read-only)."""
+    _require_positive_id(academy_id, "academy")
+    now = datetime.datetime.strptime(current_time(), TIME_FORMAT)
+    cutoff = (now - datetime.timedelta(hours=HOLD_HOURS)).strftime(TIME_FORMAT)
+    connection = get_connection()
+    try:
+        rows = connection.execute(
+            """
+            SELECT enrollments.id AS enrollment_id,
+                   users.name AS student_name,
+                   users.mobile AS student_mobile,
+                   courses.name AS course_name,
+                   courses.fee,
+                   batches.name AS batch_name,
+                   batches.days,
+                   batches.start_time,
+                   batches.end_time,
+                   enrollments.created_at,
+                   COALESCE(
+                       (
+                           SELECT p.status
+                           FROM payments p
+                           WHERE p.enrollment_id = enrollments.id
+                           ORDER BY CASE p.status
+                               WHEN 'paid' THEN 1
+                               WHEN 'unconfirmed' THEN 2
+                               WHEN 'declined' THEN 3
+                               ELSE 4
+                           END, p.id DESC
+                           LIMIT 1
+                       ),
+                       'none'
+                   ) AS payment_status
+            FROM enrollments
+            JOIN users ON users.id = enrollments.student_id
+            JOIN batches ON batches.id = enrollments.batch_id
+            JOIN courses ON courses.id = batches.course_id
+            WHERE courses.academy_id = ?
+              AND enrollments.status = 'pending'
+              AND (
+                  enrollments.created_at >= ?
+                  OR EXISTS (
+                      SELECT 1
+                      FROM payments p2
+                      WHERE p2.enrollment_id = enrollments.id
+                        AND p2.status = 'unconfirmed'
+                  )
+              )
+            ORDER BY enrollments.id DESC
+            """,
+            (academy_id, cutoff),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        connection.close()
+
+
+def get_enrollment_fee_for_academy(enrollment_id, academy_id):
+    """Return course fee for an enrollment, blocking cross-academy staff access."""
+    _require_positive_id(enrollment_id, "enrollment")
+    _require_positive_id(academy_id, "academy")
+    connection = get_connection()
+    try:
+        enrollment = _load_enrollment(connection, enrollment_id)
+    finally:
+        connection.close()
+    if enrollment["academy_id"] != academy_id:
+        raise NotAllowedError(
+            "This enrollment belongs to a different academy.",
+            logged_in=True,
+        )
+    return enrollment["fee"]
+
+
+def list_open_academy_batches(academy_id):
+    """Return open batches with free seat counts for an approved academy."""
+    _require_positive_id(academy_id, "academy")
+    connection = get_connection()
+    try:
+        rows = connection.execute(
+            """
+            SELECT batches.id, batches.name AS batch_name, batches.days,
+                   batches.start_time, batches.end_time,
+                   courses.name AS course_name, courses.fee
+            FROM batches
+            JOIN courses ON courses.id = batches.course_id
+            JOIN academies ON academies.id = courses.academy_id
+            WHERE academies.id = ?
+              AND academies.status = 'approved'
+              AND courses.available = 1
+              AND batches.closed = 0
+            ORDER BY courses.name, batches.name
+            """,
+            (academy_id,),
+        ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["seats_left"] = seats_left(connection, row["id"])
+            result.append(item)
+        return result
+    finally:
+        connection.close()
+
+
+def get_open_academy_batch(batch_id, academy_id):
+    """Validate that a batch belongs to this academy and can accept a walk-in."""
+    _require_positive_id(batch_id, "batch")
+    _require_positive_id(academy_id, "academy")
+    connection = get_connection()
+    try:
+        row = connection.execute(
+            """
+            SELECT batches.id, batches.closed, courses.fee, courses.available,
+                   academies.id AS academy_id, academies.status AS academy_status
+            FROM batches
+            JOIN courses ON courses.id = batches.course_id
+            JOIN academies ON academies.id = courses.academy_id
+            WHERE batches.id = ?
+            """,
+            (batch_id,),
+        ).fetchone()
+        if row is None:
+            raise NotFoundError("This batch was not found. Choose an open batch.")
+        if row["academy_id"] != academy_id:
+            raise NotAllowedError(
+                "This batch belongs to a different academy.",
+                logged_in=True,
+            )
+        if row["academy_status"] != "approved":
+            raise ValidationError("This academy is not currently accepting enrollments.")
+        if row["available"] != 1:
+            raise ValidationError("This course is no longer available for enrollment.")
+        if row["closed"] != 0:
+            raise ValidationError("This batch is closed for new enrollments.")
+        if seats_left(connection, batch_id) <= 0:
+            raise ValidationError("This batch has no free seats left.")
+        return dict(row)
+    finally:
+        connection.close()
+
+
+def get_student_receipt_map(student_id):
+    """Return {enrollment_id: {'id': receipt_id, 'number': number}} for a student."""
+    _require_positive_id(student_id, "student")
+    connection = get_connection()
+    try:
+        rows = connection.execute(
+            """
+            SELECT payments.enrollment_id, receipts.id, receipts.number
+            FROM receipts
+            JOIN payments ON payments.id = receipts.payment_id
+            JOIN enrollments ON enrollments.id = payments.enrollment_id
+            WHERE enrollments.student_id = ?
+            """,
+            (student_id,),
+        ).fetchall()
+        return {
+            row["enrollment_id"]: {"id": row["id"], "number": row["number"]}
+            for row in rows
+        }
+    finally:
+        connection.close()
