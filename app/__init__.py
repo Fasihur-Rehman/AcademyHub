@@ -1,0 +1,1 @@
+"""AcademyHub application package."""

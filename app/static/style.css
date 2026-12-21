@@ -1,0 +1,72 @@
+:root {
+    --ink: #1b1f24;
+    --paper: #f7f4ef;
+    --brand: #0f3d3e;
+    --alert: #8c1d18;
+    --ok: #0d5c3d;
+    --link: #0b3a82;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    color: var(--ink);
+    background: var(--paper);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.05rem;
+    line-height: 1.5;
+}
+
+header {
+    background: var(--brand);
+    color: #ffffff;
+    padding: 1rem;
+}
+
+header a {
+    color: #ffffff;
+}
+
+.brand {
+    margin: 0 0 0.5rem;
+    font-size: 1.4rem;
+}
+
+nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+}
+
+main {
+    padding: 1rem;
+    max-width: 42rem;
+}
+
+a {
+    color: var(--link);
+}
+
+.message {
+    color: var(--ok);
+    font-weight: bold;
+}
+
+.error {
+    color: var(--alert);
+    font-weight: bold;
+}
+
+@media (max-width: 360px) {
+    body {
+        font-size: 1rem;
+    }
+
+    header,
+    main {
+        padding: 0.75rem;
+    }
+}
