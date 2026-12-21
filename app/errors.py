@@ -16,3 +16,7 @@ class NotAllowedError(Exception):
 
 class NotFoundError(Exception):
     """The record is missing. The message says what to do next."""
+
+
+class PasswordChangeRequired(Exception):
+    """The signed-in person must choose a new password before opening other pages."""

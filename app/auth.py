@@ -3,11 +3,12 @@
 import datetime
 
 from app.database import get_connection
-from app.errors import NotAllowedError
+from app.errors import NotAllowedError, PasswordChangeRequired
 from app.utils import current_time
 
 IDLE_MINUTES = 30
 SIGN_IN = "Log in to open this page."
+OPEN_DURING_PASSWORD_CHANGE = {"/change-password", "/logout"}
 
 
 def require_role(request, *roles):
@@ -26,8 +27,10 @@ def require_role(request, *roles):
             f"This page is for these roles: {allowed}. Use an account that has access.",
             logged_in=True,
         )
+    public = _public_user(user)
+    _demand_password_change(request, public)
     request.session["last_seen"] = current_time()
-    return _public_user(user)
+    return public
 
 
 def get_academy_id(user):
@@ -44,6 +47,23 @@ def get_academy_id(user):
             logged_in=True,
         )
     return academy_id
+
+
+def _demand_password_change(request, user):
+    """Block every page except password change and logout."""
+    if not user["must_change_password"]:
+        return
+    if _request_path(request) in OPEN_DURING_PASSWORD_CHANGE:
+        return
+    raise PasswordChangeRequired("Choose a new password before opening other pages.")
+
+
+def _request_path(request):
+    """Return the page address, or an empty string for a test stand-in."""
+    url = getattr(request, "url", None)
+    if url is None:
+        return ""
+    return getattr(url, "path", "")
 
 
 def _session_expired(request):
