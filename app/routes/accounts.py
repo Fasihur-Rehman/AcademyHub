@@ -3,14 +3,18 @@
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
-from app.auth import require_role
-from app.errors import ValidationError
+from app.auth import require_approved_academy, require_role
+from app.errors import NotFoundError, ValidationError
 from app.services.accounts import (
     admin_academy,
     change_password,
+    create_staff,
     create_user,
+    deactivate_staff,
     end_session,
+    list_staff,
     login_user,
+    update_staff,
 )
 from app.utils import current_time, page_data, templates
 
@@ -130,6 +134,129 @@ def dashboard(request: Request):
         message=message,
         academy_note=_academy_note(user),
     )
+
+
+@router.get("/academy/staff")
+def staff_page(request: Request):
+    """Show the staff list and the form for a new teacher or front desk user."""
+    user = require_role(request, "academy_admin")
+    academy_id = require_approved_academy(user)
+    message = request.session.pop("message", None)
+    return _staff_screen(request, user, academy_id, message=message)
+
+
+@router.post("/academy/staff")
+def add_staff(
+    request: Request,
+    name: str = Form(""),
+    email: str = Form(""),
+    mobile: str = Form(""),
+    role: str = Form(""),
+    qualification: str = Form(""),
+    subjects: str = Form(""),
+    experience: str = Form(""),
+    confirm_link: str = Form(""),
+):
+    """Create a staff account, or link an existing teacher after confirmation."""
+    user = require_role(request, "academy_admin")
+    academy_id = require_approved_academy(user)
+    form = _staff_form(name, email, mobile, role, qualification, subjects, experience)
+    try:
+        result = create_staff(
+            academy_id,
+            name,
+            email,
+            mobile,
+            role,
+            qualification,
+            subjects,
+            experience,
+            confirm_link == "yes",
+        )
+    except (ValidationError, NotFoundError) as error:
+        return _staff_screen(request, user, academy_id, error=str(error), form=form)
+    if result["needs_confirmation"]:
+        return _staff_screen(request, user, academy_id, confirm=result, form=form)
+    request.session["message"] = _staff_message(result)
+    return RedirectResponse("/academy/staff", status_code=303)
+
+
+@router.post("/academy/staff/{user_id}/update")
+def edit_staff(
+    request: Request,
+    user_id: int,
+    name: str = Form(""),
+    mobile: str = Form(""),
+    qualification: str = Form(""),
+    subjects: str = Form(""),
+    experience: str = Form(""),
+):
+    """Save a change to one person on this academy's staff list."""
+    user = require_role(request, "academy_admin")
+    academy_id = require_approved_academy(user)
+    try:
+        update_staff(academy_id, user_id, name, mobile, qualification, subjects, experience)
+    except (ValidationError, NotFoundError) as error:
+        return _staff_screen(request, user, academy_id, error=str(error))
+    request.session["message"] = "The staff details were saved."
+    return RedirectResponse("/academy/staff", status_code=303)
+
+
+@router.post("/academy/staff/{user_id}/deactivate")
+def deactivate(request: Request, user_id: int):
+    """Deactivate a teacher or front desk account that has no class here."""
+    user = require_role(request, "academy_admin")
+    academy_id = require_approved_academy(user)
+    try:
+        deactivate_staff(academy_id, user_id)
+    except (ValidationError, NotFoundError) as error:
+        return _staff_screen(request, user, academy_id, error=str(error))
+    request.session["message"] = "The account was deactivated."
+    return RedirectResponse("/academy/staff", status_code=303)
+
+
+def _staff_screen(request, user, academy_id, message=None, error=None, form=None, confirm=None):
+    """Render the staff page with the current list."""
+    return _show(
+        request,
+        "accounts/staff.html",
+        user=user,
+        message=message,
+        error=error,
+        staff=list_staff(academy_id),
+        form=form or _blank_staff_form(),
+        confirm=confirm,
+    )
+
+
+def _staff_form(name, email, mobile, role, qualification, subjects, experience):
+    """Keep the typed staff values when the page is shown again."""
+    return {
+        "name": name,
+        "email": email,
+        "mobile": mobile,
+        "role": role,
+        "qualification": qualification,
+        "subjects": subjects,
+        "experience": experience,
+    }
+
+
+def _blank_staff_form():
+    """Return an empty staff form."""
+    return _staff_form("", "", "", "teacher", "", "", "")
+
+
+def _staff_message(result):
+    """Explain a new password once, or say that an existing teacher was linked."""
+    if result["temporary_password"]:
+        password = result["temporary_password"]
+        name = result["name"]
+        return (
+            f"Temporary password for {name}: {password}. "
+            "It is shown only this once. Ask them to change it at the next login."
+        )
+    return f"{result['name']} is now linked to your academy."
 
 
 def _academy_note(user):

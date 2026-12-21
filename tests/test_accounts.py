@@ -378,6 +378,113 @@ def test_platform_pages_hide_registrations_from_a_student(database):
     _delete_registration_uploads()
 
 
+def test_create_staff_gives_a_temporary_password(database):
+    """A new teacher must change the password that is shown once."""
+    from app.services.accounts import create_staff
+
+    admin_id = create_user("Academy Admin", "admin@example.com", "03002220003", "academy1", "academy_admin")
+    academy_id = _academy(admin_id)
+    result = create_staff(
+        academy_id,
+        "Ayesha Khan",
+        "ayesha@example.com",
+        "03002220001",
+        "teacher",
+        "BS Computer Science",
+        "Programming",
+        "3 years",
+    )
+    assert result["temporary_password"]
+    assert result["linked"] is False
+    connection = get_connection()
+    try:
+        row = connection.execute(
+            "SELECT must_change_password FROM users WHERE id = ?",
+            (result["user_id"],),
+        ).fetchone()
+    finally:
+        connection.close()
+    assert row["must_change_password"] == 1
+    teachers = list_teachers(academy_id)
+    assert teachers == [{"id": result["user_id"], "name": "Ayesha Khan"}]
+
+
+def test_existing_teacher_is_linked_only_after_confirmation(database):
+    """The same teacher email is not copied. The admin confirms the link."""
+    from app.services.accounts import create_staff
+
+    admin_id = create_user("Academy Admin", "admin@example.com", "03002220003", "academy1", "academy_admin")
+    teacher_id = create_user("Ayesha Khan", "ayesha@example.com", "03002220001", "academy1", "teacher")
+    academy_id = _academy(admin_id)
+    pending = create_staff(
+        academy_id, "Ayesha Khan", "ayesha@example.com", "03002220001", "teacher", "BS", "Math", "2 years"
+    )
+    assert pending["needs_confirmation"] is True
+    assert pending["user_id"] == teacher_id
+    linked = create_staff(
+        academy_id,
+        "Ayesha Khan",
+        "ayesha@example.com",
+        "03002220001",
+        "teacher",
+        "BS",
+        "Math",
+        "2 years",
+        confirm_link=True,
+    )
+    assert linked["linked"] is True
+    assert linked["temporary_password"] is None
+    with pytest.raises(ValidationError) as caught:
+        create_staff(academy_id, "Ali", "ali@example.com", "03001112233", "student", "", "", "")
+    assert "front desk" in str(caught.value)
+
+
+def test_teacher_with_a_class_cannot_be_deactivated(database, monkeypatch):
+    """Deactivation waits until the teacher's classes at this academy are reassigned."""
+    from app.errors import NotFoundError
+    from app.services.accounts import create_staff, deactivate_staff, update_staff
+
+    admin_id = create_user("Academy Admin", "admin@example.com", "03002220003", "academy1", "academy_admin")
+    academy_id = _academy(admin_id)
+    created = create_staff(
+        academy_id, "Ayesha Khan", "ayesha@example.com", "03002220001", "teacher", "BS", "Math", "2 years"
+    )
+    teacher_id = created["user_id"]
+    monkeypatch.setattr(
+        "app.services.accounts.get_teacher_batches",
+        lambda teacher_id: [{"academy_id": academy_id, "batch_id": 4}],
+    )
+    with pytest.raises(ValidationError) as caught:
+        deactivate_staff(academy_id, teacher_id)
+    assert "Reassign" in str(caught.value)
+    monkeypatch.setattr("app.services.accounts.get_teacher_batches", lambda teacher_id: [])
+    update_staff(academy_id, teacher_id, "Ayesha Ali", "03002220009", "MS", "Physics", "4 years")
+    deactivate_staff(academy_id, teacher_id)
+    with pytest.raises(NotFoundError):
+        deactivate_staff(academy_id + 50, teacher_id)
+    connection = get_connection()
+    try:
+        status = connection.execute("SELECT status FROM users WHERE id = ?", (teacher_id,)).fetchone()["status"]
+    finally:
+        connection.close()
+    assert status == "deactivated"
+
+
+def test_unapproved_academy_cannot_open_staff(database):
+    """A pending academy admin is signed in but cannot manage staff."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.services.platform_admin import submit_academy
+
+    submit_academy(_applicant(), _application(), _document())
+    client = TestClient(app)
+    client.post("/login", data={"email": "owner@example.com", "password": "academy1"})
+    denied = client.get("/academy/staff")
+    assert denied.status_code == 403
+    _delete_registration_uploads()
+
+
 def _applicant(email="owner@example.com", mobile="03006660001"):
     """Build an academy applicant."""
     return {"name": "Hina Shah", "email": email, "mobile": mobile, "password": "academy1"}

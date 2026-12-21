@@ -74,6 +74,13 @@ def check_role(role):
     return True, ""
 
 
+def check_staff_role(role):
+    """Accept a teacher or a front desk account."""
+    if role not in ("teacher", "front_desk"):
+        return False, "Choose teacher or front desk."
+    return True, ""
+
+
 def check_level(level):
     """Accept an empty level or one of the four class levels."""
     if level is None or level == "":
