@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+
+{% block title %}Verify receipt - AcademyHub{% endblock %}
+
+{% block content %}
+<h1>Verify receipt</h1>
+<p>Scan the student's receipt QR code with the camera or paste the token manually.</p>
+
+{% if result and result.valid %}
+    {% set r = result.receipt %}
+    <p><strong>Receipt:</strong> {{ r.number }}</p>
+    <p><strong>Student:</strong> {{ r.student_name }}{% if r.student_mobile %} ({{ r.student_mobile }}){% endif %}</p>
+    <p><strong>Course:</strong> {{ r.course_name }}</p>
+    <p><strong>Batch:</strong> {{ r.batch_name }}</p>
+    <p><strong>Schedule:</strong> {{ r.days }}, {{ r.start_time }} - {{ r.end_time }}</p>
+    <p><strong>Amount:</strong> Rs. {{ r.amount }} ({{ r.method }})</p>
+    <p><strong>Paid at:</strong> {{ r.paid_at }}</p>
+    <p><strong>Status:</strong> {{ r.enrollment_status }}</p>
+    <p><a href="/receipts/{{ r.id }}">Open full receipt</a></p>
+{% endif %}
+
+<h2>Manual token check</h2>
+<form id="verify-form" method="post" action="/frontdesk/verify">
+    <p>
+        <label for="token">Receipt token</label><br>
+        <input
+            id="token"
+            name="token"
+            type="text"
+            maxlength="200"
+            value="{{ submitted_token }}"
+            autocomplete="off"
+            placeholder="Paste or scan token"
+        >
+    </p>
+    <button type="submit">Verify token</button>
+</form>
+
+<h2>Camera QR scanner</h2>
+<p>
+    <button id="start-scan" type="button">Start camera scanner</button>
+    <button id="stop-scan" type="button" hidden>Stop camera</button>
+</p>
+<p id="scan-status">Click "Start camera scanner" to scan a QR code.</p>
+<div id="qr-reader" style="max-width: 320px;"></div>
+
+<p><a href="/receipts">View academy receipts</a></p>
+
+<script src="/static/html5-qrcode.min.js"></script>
+<script>
+(function () {
+    const startBtn = document.getElementById("start-scan");
+    const stopBtn = document.getElementById("stop-scan");
+    const statusEl = document.getElementById("scan-status");
+    const tokenInput = document.getElementById("token");
+    const form = document.getElementById("verify-form");
+
+    let scanner = null;
+    let scanning = false;
+    let submitted = false;
+
+    function setStatus(text) {
+        statusEl.textContent = text;
+    }
+
+    function stopScanner() {
+        if (!scanner || !scanning) {
+            return Promise.resolve();
+        }
+        scanning = false;
+        stopBtn.hidden = true;
+        startBtn.hidden = false;
+        return scanner.stop().catch(function () {
+            return null;
+        });
+    }
+
+    startBtn.addEventListener("click", function () {
+        if (typeof Html5Qrcode === "undefined") {
+            setStatus("Scanner library failed to load. Paste the receipt token above instead.");
+            return;
+        }
+        if (scanning) {
+            return;
+        }
+        scanner = scanner || new Html5Qrcode("qr-reader");
+        submitted = false;
+        setStatus("Requesting camera access...");
+        scanner.start(
+            { facingMode: "environment" },
+            { fps: 10, qrbox: { width: 220, height: 220 } },
+            function (decodedText) {
+                if (submitted) {
+                    return;
+                }
+                submitted = true;
+                tokenInput.value = decodedText;
+                setStatus("QR code detected. Verifying...");
+                stopScanner().then(function () {
+                    form.submit();
+                });
+            },
+            function () {
+                // Keep scanning when a single frame has no readable QR code.
+            }
+        ).then(function () {
+            scanning = true;
+            startBtn.hidden = true;
+            stopBtn.hidden = false;
+            setStatus("Point the camera at the student's receipt QR code.");
+        }).catch(function () {
+            scanning = false;
+            startBtn.hidden = false;
+            stopBtn.hidden = true;
+            setStatus("Camera unavailable or blocked. Paste the receipt token above instead.");
+        });
+    });
+
+    stopBtn.addEventListener("click", function () {
+        stopScanner().then(function () {
+            setStatus("Camera stopped.");
+        });
+    });
+})();
+</script>
+{% endblock %}

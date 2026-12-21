@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}Receipt {{ receipt.number }} - AcademyHub{% endblock %}
+
+{% block content %}
+<h1>Receipt {{ receipt.number }}</h1>
+
+<p><strong>Academy:</strong> {{ receipt.academy_name }} ({{ receipt.academy_area }}, {{ receipt.academy_city }})</p>
+<p><strong>Academy Contact:</strong> {{ receipt.academy_contact }}</p>
+<p><strong>Student:</strong> {{ receipt.student_name }}{% if receipt.student_mobile %} ({{ receipt.student_mobile }}){% endif %}</p>
+<p><strong>Course:</strong> {{ receipt.course_name }}</p>
+<p><strong>Batch:</strong> {{ receipt.batch_name }}</p>
+<p><strong>Schedule:</strong> {{ receipt.days }}, {{ receipt.start_time }} - {{ receipt.end_time }}</p>
+<p><strong>Dates:</strong> {{ receipt.start_date }} to {{ receipt.end_date }}</p>
+<p><strong>Amount:</strong> Rs. {{ receipt.amount }}</p>
+<p><strong>Method:</strong> {{ receipt.method }}</p>
+<p><strong>Reference:</strong> {{ receipt.reference or "-" }}</p>
+<p><strong>Paid at:</strong> {{ receipt.paid_at }}</p>
+<p><strong>Payment status:</strong> {{ receipt.payment_status }}</p>
+<p><strong>Enrollment status:</strong> {{ receipt.enrollment_status }}</p>
+
+<h2>Gate verification QR code</h2>
+<p>Show this QR code at the academy gate for quick verification.</p>
+<p>
+    <img src="/receipts/{{ receipt.id }}/qr" alt="QR code for receipt {{ receipt.number }}" width="200">
+</p>
+<p><strong>Token:</strong> <code>{{ receipt.token }}</code></p>
+
+<p><a href="/receipts/{{ receipt.id }}/pdf">Download PDF receipt</a></p>
+<p><a href="/receipts">Back to receipts</a></p>
+{% endblock %}
