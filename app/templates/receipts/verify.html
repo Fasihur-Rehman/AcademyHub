@@ -8,6 +8,7 @@
 
 {% if result and result.valid %}
     {% set r = result.receipt %}
+    <p><strong>Result:</strong> {{ result.result }}</p>
     <p><strong>Receipt:</strong> {{ r.number }}</p>
     <p><strong>Student:</strong> {{ r.student_name }}{% if r.student_mobile %} ({{ r.student_mobile }}){% endif %}</p>
     <p><strong>Course:</strong> {{ r.course_name }}</p>

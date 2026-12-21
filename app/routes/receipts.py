@@ -1,7 +1,12 @@
 """Receipt list, detail page, QR code image, and PDF download routes."""
 
+import logging
+import sqlite3
+
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
+
+logger = logging.getLogger(__name__)
 
 from app.auth import get_academy_id, require_role
 from app.services.receipts import (
@@ -84,17 +89,82 @@ def verify_submit(request: Request, token: str = Form("")):
     """Check a scanned or pasted receipt token against the staff member's academy."""
     user = require_role(request, *VERIFIERS)
     academy_id = get_academy_id(user)
-    result = verify_token(token, academy_id=academy_id)
+    try:
+        result = verify_token(token, academy_id=academy_id)
+    except sqlite3.Error:
+        logger.exception("Receipt verification failed.")
+        context = page_data(
+            request, user=user, error="The receipt could not be verified. Try again."
+        )
+        context.update({"result": None, "submitted_token": token.strip()})
+        return templates.TemplateResponse(
+            request, "receipts/verify.html", context, status_code=500
+        )
     if result["valid"]:
         context = page_data(
             request, user=user, message="Valid receipt - allow student entry."
         )
         shown_token = ""
     else:
-        context = page_data(request, user=user, error=result["reason"])
+        context = page_data(
+            request, user=user, error=f"{result['result']}: {result['reason']}"
+        )
         shown_token = token.strip()
     context.update({"result": result, "submitted_token": shown_token})
     return templates.TemplateResponse(request, "receipts/verify.html", context)
+
+
+@router.get("/api/verify/{token}")
+def api_verify(request: Request, token: str):
+    """Verify a receipt token as JSON for front desk gate staff only."""
+    user = require_role(request, "front_desk")
+    academy_id = get_academy_id(user)
+    try:
+        result = verify_token(token, academy_id=academy_id)
+    except sqlite3.Error:
+        logger.exception("API receipt verification failed.")
+        return JSONResponse(
+            {
+                "result": "Error",
+                "valid": False,
+                "reason": "The receipt could not be verified. Try again.",
+                "receipt": None,
+            },
+            status_code=500,
+        )
+    return JSONResponse(_api_verify_body(result))
+
+
+def _api_verify_body(result):
+    """Shape verification JSON without leaking other academies' student data."""
+    receipt = result["receipt"]
+    if not result["valid"] or receipt is None:
+        return {
+            "result": result["result"],
+            "valid": False,
+            "reason": result["reason"],
+            "receipt": None,
+        }
+    return {
+        "result": "Valid",
+        "valid": True,
+        "reason": "",
+        "receipt": {
+            "id": receipt["id"],
+            "number": receipt["number"],
+            "student_name": receipt["student_name"],
+            "course_name": receipt["course_name"],
+            "batch_name": receipt["batch_name"],
+            "days": receipt["days"],
+            "start_time": receipt["start_time"],
+            "end_time": receipt["end_time"],
+            "amount": receipt["amount"],
+            "method": receipt["method"],
+            "paid_at": receipt["paid_at"],
+            "enrollment_status": receipt["enrollment_status"],
+        },
+    }
+
 
 def _load_for_viewer(receipt_id, user):
     """Fetch a receipt after enforcing student ownership or academy access."""

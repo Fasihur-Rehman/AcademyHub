@@ -126,10 +126,13 @@ def make_receipt_pdf(receipt):
 
 
 def verify_token(token, academy_id=None):
-    """Check whether a scanned or pasted token matches a valid active receipt."""
+    """Check a scanned or pasted token and return result status plus receipt details.
+
+    Possible result values: Valid, Payment Pending, Cancelled, Invalid, Other Academy.
+    """
     clean = _clean_token(token)
     if clean is None:
-        return {"valid": False, "reason": "Enter or scan a receipt token.", "receipt": None}
+        return _verify_outcome("Invalid", "Enter or scan a receipt token.")
     connection = get_connection()
     try:
         row = connection.execute(
@@ -139,14 +142,21 @@ def verify_token(token, academy_id=None):
     finally:
         connection.close()
     if row is None or not hmac.compare_digest(row["token"], clean):
-        return {"valid": False, "reason": "No receipt matched this QR code or token.", "receipt": None}
+        return _verify_outcome("Invalid", "No receipt matched this QR code or token.")
     if academy_id is not None and row["academy_id"] != academy_id:
-        return {"valid": False, "reason": "This receipt belongs to a different academy.", "receipt": None}
+        return _verify_outcome("Other Academy", "This receipt belongs to a different academy.")
+    if row["enrollment_status"] == "cancelled":
+        return _verify_outcome("Cancelled", "This enrollment is no longer active.")
     if row["payment_status"] != "paid":
-        return {"valid": False, "reason": "This payment is not marked as paid.", "receipt": None}
+        return _verify_outcome("Payment Pending", "This payment is not marked as paid.")
     if row["enrollment_status"] != "active":
-        return {"valid": False, "reason": "This enrollment is no longer active.", "receipt": None}
-    return {"valid": True, "reason": "", "receipt": dict(row)}
+        return _verify_outcome("Cancelled", "This enrollment is no longer active.")
+    return {"result": "Valid", "valid": True, "reason": "", "receipt": dict(row)}
+
+
+def _verify_outcome(result_label, reason):
+    """Build a non-valid verification dictionary without student details."""
+    return {"result": result_label, "valid": False, "reason": reason, "receipt": None}
 
 
 def _add_pdf_details(pdf, receipt):
