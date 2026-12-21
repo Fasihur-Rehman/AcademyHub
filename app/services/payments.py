@@ -5,10 +5,17 @@ import secrets
 
 from app.database import get_connection, log_action
 from app.errors import NotAllowedError, NotFoundError, ValidationError
+from app.services.accounts import create_user
 from app.services.catalog import seats_left
-from app.services.enrollment import HOLD_HOURS, TIME_FORMAT, expire_old_holds
+from app.services.enrollment import (
+    HOLD_HOURS,
+    TIME_FORMAT,
+    create_enrollment,
+    expire_old_holds,
+)
 from app.services.notifications import notify
 from app.utils import current_time
+from app.validators import LEVELS, check_mobile, check_name
 
 ALL_METHODS = ("cash", "jazzcash", "easypaisa", "bank")
 ONLINE_METHODS = ("jazzcash", "easypaisa", "bank")
@@ -426,6 +433,95 @@ def get_open_academy_batch(batch_id, academy_id):
         return dict(row)
     finally:
         connection.close()
+
+
+def find_students_by_mobile(mobile):
+    """Return active students sharing a normalized Pakistani mobile number."""
+    ok, clean_mobile = check_mobile(mobile)
+    if not ok:
+        raise ValidationError(clean_mobile)
+    connection = get_connection()
+    try:
+        rows = connection.execute(
+            """
+            SELECT id, name, mobile, level
+            FROM users
+            WHERE role = 'student' AND status = 'active' AND mobile = ?
+            ORDER BY name, id
+            """,
+            (clean_mobile,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        connection.close()
+
+
+def create_walkin_enrollment(name, mobile, level, batch_id, student_id=None):
+    """Enroll an existing student or create a new walk-in student after checking seats."""
+    _require_positive_id(batch_id, "batch")
+    _check_batch_has_seat(batch_id)
+    if student_id is not None:
+        _require_positive_id(student_id, "student")
+        _check_existing_student(student_id)
+        return create_enrollment(student_id, batch_id)
+    ok_name, name_msg = check_name(name)
+    if not ok_name:
+        raise ValidationError(name_msg)
+    ok_mobile, mobile_or_msg = check_mobile(mobile)
+    if not ok_mobile:
+        raise ValidationError(mobile_or_msg)
+    clean_level = str(level or "").strip()
+    if clean_level not in LEVELS:
+        joined = ", ".join(LEVELS)
+        raise ValidationError(f"Choose a class level: {joined}.")
+    new_student_id = create_user(
+        str(name).strip(), None, mobile_or_msg, None, "student", clean_level
+    )
+    return create_enrollment(new_student_id, batch_id)
+
+
+def _check_batch_has_seat(batch_id):
+    """Confirm the batch is open and has at least one free seat before creating a user."""
+    connection = get_connection()
+    try:
+        row = connection.execute(
+            """
+            SELECT batches.closed, courses.available, academies.status AS academy_status
+            FROM batches
+            JOIN courses ON courses.id = batches.course_id
+            JOIN academies ON academies.id = courses.academy_id
+            WHERE batches.id = ?
+            """,
+            (batch_id,),
+        ).fetchone()
+        if row is None:
+            raise NotFoundError("This batch was not found. Choose an open batch.")
+        if row["academy_status"] != "approved":
+            raise ValidationError("This academy is not currently accepting enrollments.")
+        if row["available"] != 1:
+            raise ValidationError("This course is no longer available for enrollment.")
+        if row["closed"] != 0:
+            raise ValidationError("This batch is closed for new enrollments.")
+        if seats_left(connection, batch_id) <= 0:
+            raise ValidationError("This batch has no free seats left.")
+    finally:
+        connection.close()
+
+
+def _check_existing_student(student_id):
+    """Confirm a chosen walk-in student exists and is an active student account."""
+    connection = get_connection()
+    try:
+        row = connection.execute(
+            "SELECT role, status FROM users WHERE id = ?",
+            (student_id,),
+        ).fetchone()
+    finally:
+        connection.close()
+    if row is None:
+        raise NotFoundError("The selected student account was not found.")
+    if row["role"] != "student" or row["status"] != "active":
+        raise ValidationError("Choose an active student account for walk-in enrollment.")
 
 
 def get_student_receipt_map(student_id):

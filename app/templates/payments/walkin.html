@@ -4,12 +4,41 @@
 
 {% block content %}
 <h1>Walk-in registration</h1>
-<p>Register a student who visits the academy desk, hold a seat, and optionally record cash right away.</p>
+<p>Search by mobile number first in case the student or a sibling is already registered, then hold a seat and optionally collect cash.</p>
+
+<form method="get" action="/frontdesk/walkin">
+    <p>
+        <label for="search_mobile">Check existing student by mobile</label><br>
+        <input id="search_mobile" name="mobile" type="text" value="{{ form.mobile }}" placeholder="03001234567">
+    </p>
+    <button type="submit">Search mobile</button>
+</form>
 
 {% if batches %}
 <form method="post" action="/frontdesk/walkin">
+    {% if matches %}
+    <fieldset>
+        <legend>Existing students with this mobile number</legend>
+        <div class="choices">
+        {% for student in matches %}
+            <label>
+                <input type="radio" name="student_id" value="{{ student.id }}" {% if form.student_id == (student.id | string) %}checked{% endif %}>
+                Use existing: {{ student.name }} ({{ student.mobile }}{% if student.level %}, {{ student.level }}{% endif %})
+            </label>
+        {% endfor %}
+            <label>
+                <input type="radio" name="student_id" value="new" {% if form.student_id == "new" %}checked{% endif %}>
+                None of these — register a new student below (e.g. sibling)
+            </label>
+        </div>
+        <label>
+            <input type="checkbox" name="confirm_new" value="1" {% if form.confirm_new == "1" %}checked{% endif %}>
+            Confirm creating a new student account sharing this phone
+        </label>
+    </fieldset>
+    {% endif %}
     <p>
-        <label for="name">Student name</label><br>
+        <label for="name">Student name (required for new student)</label><br>
         <input id="name" name="name" type="text" maxlength="100" value="{{ form.name }}">
     </p>
     <p>
@@ -17,9 +46,9 @@
         <input id="mobile" name="mobile" type="text" value="{{ form.mobile }}" placeholder="03001234567">
     </p>
     <p>
-        <label for="level">Class level (optional)</label><br>
+        <label for="level">Class level (required for new student)</label><br>
         <select id="level" name="level">
-            <option value="">Not specified</option>
+            <option value="">Choose a level</option>
             {% for lvl in levels %}
                 <option value="{{ lvl }}" {% if form.level == lvl %}selected{% endif %}>{{ lvl }}</option>
             {% endfor %}

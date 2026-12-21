@@ -366,12 +366,24 @@ def test_frontdesk_walkin_routes_paid_pending_and_validation():
     assert paid.headers["location"].startswith("/receipts/")
     assert "Walk In Paid" in client.get(paid.headers["location"]).text
 
+    missing_level = client.post(
+        "/frontdesk/walkin",
+        data={
+            "name": "Missing Level",
+            "mobile": "03005556667",
+            "level": "",
+            "batch_id": str(w["batch_id"]),
+        },
+    )
+    assert missing_level.status_code == 400
+    assert "class level" in missing_level.text.lower()
+
     pending = client.post(
         "/frontdesk/walkin",
         data={
             "name": "Walk In Pending",
             "mobile": "03005556667",
-            "level": "",
+            "level": level_val,
             "batch_id": str(w["batch_id"]),
         },
         follow_redirects=False,
@@ -382,7 +394,7 @@ def test_frontdesk_walkin_routes_paid_pending_and_validation():
 
     bad_name = client.post(
         "/frontdesk/walkin",
-        data={"name": "", "mobile": "03005556668", "batch_id": str(w["batch_id"])},
+        data={"name": "", "mobile": "03005556668", "level": level_val, "batch_id": str(w["batch_id"])},
     )
     assert bad_name.status_code == 400
 
@@ -392,8 +404,65 @@ def test_frontdesk_walkin_routes_paid_pending_and_validation():
         data={
             "name": "Blocked User",
             "mobile": "03005556669",
+            "level": level_val,
             "batch_id": str(other["batch_id"]),
         },
     )
     assert cross.status_code == 403
     assert _user_count() == before
+
+
+def test_walkin_mobile_lookup_reuses_student_or_confirms_sibling():
+    """Front desk sees existing matches by mobile and confirms reuse or a sibling."""
+    w = _make_world()
+    level_val = next(iter(LEVELS), "9th")
+    client = _build_client()
+    client.get(f"/_test/login/{w['desk_id']}")
+
+    found = client.get("/frontdesk/walkin", params={"mobile": "+923003333333"})
+    assert found.status_code == 200
+    assert "Student One" in found.text
+
+    prompt = client.post(
+        "/frontdesk/walkin",
+        data={
+            "name": "Sibling One",
+            "mobile": "03003333333",
+            "level": level_val,
+            "batch_id": str(w["batch_id"]),
+        },
+    )
+    assert prompt.status_code == 200
+    assert "Confirm the right name" in prompt.text
+    assert "Student One" in prompt.text
+
+    before_users = _user_count()
+    reused = client.post(
+        "/frontdesk/walkin",
+        data={
+            "mobile": "03003333333",
+            "batch_id": str(w["batch_id"]),
+            "student_id": str(w["student_id"]),
+            "collect_cash": "1",
+        },
+        follow_redirects=False,
+    )
+    assert reused.status_code == 303
+    assert reused.headers["location"].startswith("/receipts/")
+    assert _user_count() == before_users
+
+    sibling = client.post(
+        "/frontdesk/walkin",
+        data={
+            "name": "Sibling One",
+            "mobile": "03003333333",
+            "level": level_val,
+            "batch_id": str(w["batch_id"]),
+            "student_id": "new",
+            "confirm_new": "1",
+        },
+        follow_redirects=False,
+    )
+    assert sibling.status_code == 303
+    assert sibling.headers["location"].startswith("/frontdesk/cash?held=")
+    assert _user_count() == before_users + 1
