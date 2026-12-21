@@ -92,6 +92,28 @@ button {
     margin-top: 0.35rem;
 }
 
+.choices input {
+    display: inline;
+    width: auto;
+    margin-right: 0.4rem;
+}
+
+.table-wrap {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th,
+td {
+    text-align: left;
+    padding: 0.4rem;
+    border-bottom: 1px solid #1b1f24;
+}
+
 .message {
     color: var(--ok);
     font-weight: bold;
