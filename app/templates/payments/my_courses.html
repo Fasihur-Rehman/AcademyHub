@@ -36,9 +36,12 @@
                     <a href="/receipts/{{ r.id }}">Receipt &amp; QR</a>
                     (<a href="/receipts/{{ r.id }}/pdf">PDF</a>)
                 {% elif item.status == "pending" %}
-                    Pay cash at desk with ID #{{ item.enrollment_id }}
+                    <a href="/pay/{{ item.enrollment_id }}">Pay online</a> | Pay cash at desk with ID #{{ item.enrollment_id }}
                 {% else %}
                     -
+                {% endif %}
+                {% if item.status in ("pending", "active") %}
+                    <br><a href="/enrollments/{{ item.enrollment_id }}/cancel">Cancel</a>
                 {% endif %}
             </td>
         </tr>

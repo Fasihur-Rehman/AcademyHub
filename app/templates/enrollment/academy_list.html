@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block title %}Enrollments - AcademyHub{% endblock %}
+
+{% block content %}
+<h1>Academy enrollments</h1>
+<p>Search and filter student enrollments for your academy.</p>
+
+<form method="get" action="/academy/enrollments">
+    <p>
+        <label for="q">Student name or mobile</label><br>
+        <input id="q" name="q" type="text" value="{{ filters.q }}" placeholder="Name or 03...">
+    </p>
+    <p>
+        <label for="course_id">Course</label><br>
+        <select id="course_id" name="course_id">
+            <option value="">All courses</option>
+            {% for course in courses %}
+                <option value="{{ course.id }}" {% if filters.course_id == (course.id | string) %}selected{% endif %}>
+                    {{ course.name }}
+                </option>
+            {% endfor %}
+        </select>
+    </p>
+    <p>
+        <label for="batch_id">Batch</label><br>
+        <select id="batch_id" name="batch_id">
+            <option value="">All batches</option>
+            {% for batch in batches %}
+                <option value="{{ batch.id }}" {% if filters.batch_id == (batch.id | string) %}selected{% endif %}>
+                    {{ batch.course_name }} - {{ batch.name }}
+                </option>
+            {% endfor %}
+        </select>
+    </p>
+    <p>
+        <label for="status">Status</label><br>
+        <select id="status" name="status">
+            <option value="">All statuses</option>
+            <option value="pending" {% if filters.status == "pending" %}selected{% endif %}>pending</option>
+            <option value="active" {% if filters.status == "active" %}selected{% endif %}>active</option>
+            <option value="cancelled" {% if filters.status == "cancelled" %}selected{% endif %}>cancelled</option>
+        </select>
+    </p>
+    <button type="submit">Apply filters</button>
+</form>
+
+{% if enrollments %}
+<div class="table-wrap">
+<table>
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Student</th>
+            <th>Course &amp; batch</th>
+            <th>Fee</th>
+            <th>Status</th>
+            <th>Payment</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in enrollments %}
+        <tr>
+            <td>#{{ row.enrollment_id }}</td>
+            <td>{{ row.student_name }}<br>{{ row.student_mobile or "-" }}</td>
+            <td>{{ row.course_name }} ({{ row.batch_name }})</td>
+            <td>Rs. {{ row.fee }}</td>
+            <td>{{ row.status }}</td>
+            <td>{{ row.payment_status }}</td>
+            <td><a href="/academy/enrollments/{{ row.enrollment_id }}">Details</a></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}
+<p>No enrollments matched your filters.</p>
+{% endif %}
+
+<p><a href="/academy/refunds">Manage refunds</a> | <a href="/dashboard">Back to dashboard</a></p>
+{% endblock %}

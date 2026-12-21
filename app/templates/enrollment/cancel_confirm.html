@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}Cancel enrollment - AcademyHub{% endblock %}
+
+{% block content %}
+<h1>Cancel enrollment #{{ item.enrollment_id }}</h1>
+
+<p><strong>Course:</strong> {{ item.course_name }} ({{ item.batch_name }})</p>
+<p><strong>Academy:</strong> {{ item.academy_name }}</p>
+<p><strong>Schedule:</strong> {{ item.days }}, {{ item.start_time }} - {{ item.end_time }}</p>
+<p><strong>Status:</strong> {{ item.status }} | <strong>Payment:</strong> {{ item.payment_status }}</p>
+
+{% if item.payment_status == "paid" %}
+    <p>This enrollment is paid. A reason (up to 500 characters) is required, and cancelling will submit a refund request for academy review.</p>
+{% else %}
+    <p>Cancelling will release your seat hold right away.</p>
+{% endif %}
+
+<form method="post" action="/enrollments/{{ item.enrollment_id }}/cancel">
+    <p>
+        <label for="reason">Reason{% if item.payment_status == "paid" %} (required){% else %} (optional){% endif %}</label><br>
+        <textarea id="reason" name="reason" rows="3" maxlength="500">{{ submitted_reason }}</textarea>
+    </p>
+    <button type="submit">Confirm cancellation</button>
+</form>
+
+<p><a href="/my-courses">Keep enrollment and go back</a></p>
+{% endblock %}

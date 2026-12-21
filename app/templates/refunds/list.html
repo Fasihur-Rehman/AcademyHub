@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}Refunds - AcademyHub{% endblock %}
+
+{% block content %}
+<h1>Refund requests</h1>
+<p>Approve cash hand-overs, send online refunds through the mock gateway, or reject with a reason.</p>
+
+{% if refunds %}
+{% for r in refunds %}
+<section>
+    <h2>Refund #{{ r.id }} — {{ r.status }}</h2>
+    <p>
+        <strong>Student:</strong> {{ r.student_name }}{% if r.student_mobile %} ({{ r.student_mobile }}){% endif %}<br>
+        <strong>Course:</strong> {{ r.course_name }} ({{ r.batch_name }}) — Enrollment #{{ r.enrollment_id }}<br>
+        <strong>Amount:</strong> Rs. {{ r.amount or 0 }} ({{ r.method or "cash" }})<br>
+        <strong>Reason:</strong> {{ r.reason }}<br>
+        <strong>Requested:</strong> {{ r.created_at }}
+        {% if r.decision_reason %}<br><strong>Decision note:</strong> {{ r.decision_reason }}{% endif %}
+    </p>
+    {% if r.status in ("pending", "failed", "approved_pending") %}
+    <form method="post" action="/academy/refunds/{{ r.id }}/decide">
+        <p>
+            <label for="reason-{{ r.id }}">Decision note (required to reject)</label><br>
+            <input id="reason-{{ r.id }}" name="reason" type="text" maxlength="500" placeholder="Reason or cash hand-over note">
+        </p>
+        {% if r.method in ("jazzcash", "easypaisa", "bank") %}
+        <p>
+            <label for="outcome-{{ r.id }}">Mock gateway result (for testing)</label><br>
+            <select id="outcome-{{ r.id }}" name="outcome">
+                <option value="refunded">Refunded</option>
+                <option value="failed">Failed</option>
+            </select>
+        </p>
+        {% endif %}
+        <button type="submit" name="action" value="approve">
+            {% if r.status in ("failed", "approved_pending") %}Retry refund{% elif r.method == "cash" %}Mark cash handed over{% else %}Approve refund{% endif %}
+        </button>
+        {% if r.status == "pending" %}
+            <button type="submit" name="action" value="reject">Reject refund</button>
+        {% endif %}
+    </form>
+    {% endif %}
+</section>
+{% endfor %}
+{% else %}
+<p>No refund requests for your academy right now.</p>
+{% endif %}
+
+<p><a href="/academy/enrollments">Back to enrollments</a> | <a href="/dashboard">Dashboard</a></p>
+{% endblock %}

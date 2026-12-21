@@ -14,12 +14,14 @@
                 <a href="/dashboard">Dashboard</a>
                 {% if user.role == "student" %}
                     <a href="/my-courses">My courses</a>
+                    <a href="/receipts">Receipts</a>
                 {% elif user.role == "academy_admin" %}
                     <a href="/academy/profile">Profile</a>
                     <a href="/academy/courses">Courses</a>
                     <a href="/academy/batches">Batches</a>
                     <a href="/academy/staff">Staff</a>
                     <a href="/academy/enrollments">Enrollments</a>
+                    <a href="/academy/refunds">Refunds</a>
                     <a href="/academy/reports">Reports</a>
                 {% elif user.role == "front_desk" %}
                     <a href="/frontdesk/class-lists">Class lists</a>

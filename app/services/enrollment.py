@@ -3,7 +3,7 @@
 import datetime
 
 from app.database import get_connection
-from app.errors import NotFoundError, ValidationError
+from app.errors import NotAllowedError, NotFoundError, ValidationError
 from app.services.catalog import seats_left
 from app.services.notifications import notify
 from app.utils import current_time, times_overlap
@@ -285,3 +285,136 @@ def list_batch_students(batch_id):
         return [dict(row) for row in rows]
     finally:
         connection.close()
+
+VALID_ENROLLMENT_STATUSES = ("pending", "active", "cancelled")
+
+
+def list_academy_enrollments(academy_id, search="", course_id=None, batch_id=None, status=""):
+    """Search and filter enrollments belonging to one academy."""
+    _require_positive_id(academy_id, "academy")
+    clauses = ["courses.academy_id = ?"]
+    params = [academy_id]
+    text = str(search or "").strip()
+    if text:
+        like = f"%{text}%"
+        clauses.append("(users.name LIKE ? OR COALESCE(users.mobile, '') LIKE ?)")
+        params.extend([like, like])
+    if course_id is not None:
+        clauses.append("courses.id = ?")
+        params.append(course_id)
+    if batch_id is not None:
+        clauses.append("batches.id = ?")
+        params.append(batch_id)
+    clean_status = str(status or "").strip()
+    if clean_status in VALID_ENROLLMENT_STATUSES:
+        clauses.append("enrollments.status = ?")
+        params.append(clean_status)
+    where_sql = " AND ".join(clauses)
+    connection = get_connection()
+    try:
+        rows = connection.execute(
+            f"""
+            SELECT enrollments.id AS enrollment_id,
+                   enrollments.status,
+                   {PAYMENT_STATUS_SQL} AS payment_status,
+                   enrollments.created_at,
+                   users.name AS student_name,
+                   users.mobile AS student_mobile,
+                   courses.id AS course_id,
+                   courses.name AS course_name,
+                   courses.fee,
+                   batches.id AS batch_id,
+                   batches.name AS batch_name
+            FROM enrollments
+            JOIN users ON users.id = enrollments.student_id
+            JOIN batches ON batches.id = enrollments.batch_id
+            JOIN courses ON courses.id = batches.course_id
+            WHERE {where_sql}
+            ORDER BY enrollments.id DESC
+            """,
+            params,
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        connection.close()
+
+
+def list_academy_filter_options(academy_id):
+    """Return courses and batches for the academy enrollments filter form."""
+    _require_positive_id(academy_id, "academy")
+    connection = get_connection()
+    try:
+        courses = connection.execute(
+            "SELECT id, name FROM courses WHERE academy_id = ? ORDER BY name",
+            (academy_id,),
+        ).fetchall()
+        batches = connection.execute(
+            """
+            SELECT batches.id, batches.name, courses.name AS course_name
+            FROM batches
+            JOIN courses ON courses.id = batches.course_id
+            WHERE courses.academy_id = ?
+            ORDER BY courses.name, batches.name
+            """,
+            (academy_id,),
+        ).fetchall()
+        return {
+            "courses": [dict(row) for row in courses],
+            "batches": [dict(row) for row in batches],
+        }
+    finally:
+        connection.close()
+
+
+def get_academy_enrollment_detail(enrollment_id, academy_id):
+    """Return one enrollment detail row after checking it belongs to this academy."""
+    _require_positive_id(enrollment_id, "enrollment")
+    _require_positive_id(academy_id, "academy")
+    connection = get_connection()
+    try:
+        row = connection.execute(
+            f"""
+            SELECT enrollments.id AS enrollment_id,
+                   enrollments.status,
+                   enrollments.created_at,
+                   enrollments.cancel_reason,
+                   {PAYMENT_STATUS_SQL} AS payment_status,
+                   users.name AS student_name,
+                   users.mobile AS student_mobile,
+                   courses.academy_id,
+                   courses.name AS course_name,
+                   courses.fee,
+                   batches.name AS batch_name,
+                   batches.days,
+                   batches.start_time,
+                   batches.end_time,
+                   refunds.status AS refund_status
+            FROM enrollments
+            JOIN users ON users.id = enrollments.student_id
+            JOIN batches ON batches.id = enrollments.batch_id
+            JOIN courses ON courses.id = batches.course_id
+            LEFT JOIN refunds ON refunds.enrollment_id = enrollments.id
+            WHERE enrollments.id = ?
+            """,
+            (enrollment_id,),
+        ).fetchone()
+    finally:
+        connection.close()
+    if row is None:
+        raise NotFoundError("This enrollment was not found.")
+    if row["academy_id"] != academy_id:
+        raise NotAllowedError(
+            "This enrollment belongs to a different academy.",
+            logged_in=True,
+        )
+    return dict(row)
+
+
+def get_student_enrollment_detail(enrollment_id, student_id):
+    """Return one enrollment owned by the student for the cancel confirmation page."""
+    _require_positive_id(enrollment_id, "enrollment")
+    _require_positive_id(student_id, "student")
+    for row in list_student_enrollments(student_id):
+        if row["enrollment_id"] == enrollment_id:
+            return row
+    raise NotFoundError("This enrollment was not found on your account.")

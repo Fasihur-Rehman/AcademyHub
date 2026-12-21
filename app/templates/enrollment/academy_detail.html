@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}Enrollment #{{ item.enrollment_id }} - AcademyHub{% endblock %}
+
+{% block content %}
+<h1>Enrollment #{{ item.enrollment_id }}</h1>
+
+<p><strong>Student:</strong> {{ item.student_name }}{% if item.student_mobile %} ({{ item.student_mobile }}){% endif %}</p>
+<p><strong>Course:</strong> {{ item.course_name }}</p>
+<p><strong>Batch:</strong> {{ item.batch_name }} ({{ item.days }}, {{ item.start_time }} - {{ item.end_time }})</p>
+<p><strong>Fee:</strong> Rs. {{ item.fee }}</p>
+<p><strong>Status:</strong> {{ item.status }}</p>
+<p><strong>Payment status:</strong> {{ item.payment_status }}</p>
+<p><strong>Created:</strong> {{ item.created_at }}</p>
+{% if item.cancel_reason %}
+    <p><strong>Cancel reason:</strong> {{ item.cancel_reason }}</p>
+{% endif %}
+{% if item.refund_status %}
+    <p><strong>Refund status:</strong> {{ item.refund_status }} (<a href="/academy/refunds">Open refunds</a>)</p>
+{% endif %}
+
+{% if item.status != "cancelled" %}
+<h2>Cancel enrollment</h2>
+<p>Cancelling releases the seat right away. If this enrollment was paid, a pending refund request will be created.</p>
+<form method="post" action="/academy/enrollments/{{ item.enrollment_id }}/cancel">
+    <p>
+        <label for="reason">Cancellation reason (required, up to 500 characters)</label><br>
+        <textarea id="reason" name="reason" rows="3" maxlength="500"></textarea>
+    </p>
+    <button type="submit">Cancel enrollment</button>
+</form>
+{% endif %}
+
+<p><a href="/academy/enrollments">Back to enrollments</a></p>
+{% endblock %}
