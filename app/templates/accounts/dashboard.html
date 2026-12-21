@@ -6,10 +6,19 @@
 {% if academy_note %}
 <p>{{ academy_note }}</p>
 {% endif %}
+{% if notices %}
+<h2>Notifications</h2>
+<ul>
+    {% for notice in notices %}
+    <li>{{ notice.created_at }} — {{ notice.message }} ({{ notice.status }})</li>
+    {% endfor %}
+</ul>
+{% endif %}
 {% if user.role == "student" %}
 <ul>
     <li><a href="/my-courses">My courses</a></li>
     <li><a href="/academies">Browse academies</a></li>
+    <li><a href="/pay/1">Pay for a pending enrollment</a></li>
 </ul>
 {% elif user.role == "academy_admin" %}
 <ul>

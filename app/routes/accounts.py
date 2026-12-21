@@ -16,6 +16,7 @@ from app.services.accounts import (
     login_user,
     update_staff,
 )
+from app.services.notifications import list_user_notifications
 from app.utils import current_time, page_data, templates
 
 router = APIRouter()
@@ -133,6 +134,7 @@ def dashboard(request: Request):
         user=user,
         message=message,
         academy_note=_academy_note(user),
+        notices=list_user_notifications(user["id"]),
     )
 
 
