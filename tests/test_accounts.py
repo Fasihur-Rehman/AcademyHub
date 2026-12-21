@@ -7,8 +7,8 @@ import pytest
 
 from app.auth import get_academy_id, require_role
 from app.database import get_connection, init_db, log_action
-from app.errors import NotAllowedError, ValidationError
-from app.services.accounts import create_user, list_teachers
+from app.errors import NotAllowedError, PasswordChangeRequired, ValidationError
+from app.services.accounts import change_password, create_user, list_teachers, login_user
 from app.services.notifications import notify
 from app.utils import current_time
 
@@ -177,6 +177,140 @@ def test_get_academy_id_for_admin_desk_and_student(database):
     assert get_academy_id({"id": desk_id, "role": "front_desk"}) == academy_id
     with pytest.raises(NotAllowedError):
         get_academy_id({"id": student_id, "role": "student"})
+
+
+def test_login_accepts_the_right_password(database):
+    """The same password used at registration opens the account."""
+    create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student", "1st Year")
+    user = login_user("ALI@example.com", "academy1")
+    assert user["email"] == "ali@example.com"
+    assert user["role"] == "student"
+
+
+def test_login_uses_one_message_for_a_bad_email_or_password(database):
+    """A missing account and a wrong password look the same."""
+    create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student")
+    with pytest.raises(ValidationError) as missing:
+        login_user("nobody@example.com", "academy1")
+    with pytest.raises(ValidationError) as wrong:
+        login_user("ali@example.com", "academy12")
+    assert str(missing.value) == str(wrong.value)
+
+
+def test_five_failures_lock_the_account_for_fifteen_minutes(database):
+    """The fifth wrong password locks the account, and the next try says so."""
+    create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student")
+    for _ in range(5):
+        with pytest.raises(ValidationError):
+            login_user("ali@example.com", "wrong123")
+    with pytest.raises(ValidationError) as caught:
+        login_user("ali@example.com", "academy1")
+    assert "locked until" in str(caught.value)
+
+
+def test_inactive_account_cannot_log_in(database):
+    """A blocked account is refused even when the password is right."""
+    user_id = create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student")
+    _set_status(user_id, "blocked")
+    with pytest.raises(ValidationError) as caught:
+        login_user("ali@example.com", "academy1")
+    assert "not active" in str(caught.value)
+
+
+def test_change_password_replaces_the_hash_and_the_session(database):
+    """The old password stops working and the session version moves forward."""
+    user_id = create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student")
+    version = change_password(user_id, "academy1", "academy2")
+    assert version == 1
+    login_user("ali@example.com", "academy2")
+    with pytest.raises(ValidationError):
+        login_user("ali@example.com", "academy1")
+
+
+def test_idle_session_is_rejected(database):
+    """Thirty minutes without a visit ends the session."""
+    user_id = create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student")
+    request = _signed_in(user_id)
+    request.session["last_seen"] = "2020-01-01 00:00:00"
+    with pytest.raises(NotAllowedError) as caught:
+        require_role(request, "student")
+    assert caught.value.logged_in is False
+
+
+def test_password_change_blocks_other_pages(database):
+    """A temporary password can open only the change-password page."""
+    user_id = create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student")
+    _force_password_change(user_id)
+    blocked = _on_path(user_id, "/dashboard")
+    with pytest.raises(PasswordChangeRequired):
+        require_role(blocked, "student")
+    allowed = _on_path(user_id, "/change-password")
+    user = require_role(allowed, "student")
+    assert user["must_change_password"] == 1
+
+
+def test_register_login_and_logout_pages(database):
+    """A new student can register, open the dashboard, and log out."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    registered = client.post(
+        "/register",
+        data={
+            "name": "Ali Rahman",
+            "email": "ali@example.com",
+            "mobile": "03001112233",
+            "password": "academy1",
+            "level": "1st Year",
+        },
+        follow_redirects=True,
+    )
+    assert "Your account is ready" in registered.text
+    signed_in = client.post(
+        "/login",
+        data={"email": "ali@example.com", "password": "academy1"},
+        follow_redirects=True,
+    )
+    assert "Dashboard" in signed_in.text
+    assert "My courses" in signed_in.text
+    old_cookie = client.cookies.get("session")
+    client.get("/logout", follow_redirects=True)
+    client.cookies.set("session", old_cookie)
+    after = client.get("/dashboard", follow_redirects=False)
+    assert after.status_code == 303
+    assert after.headers["location"] == "/login"
+
+
+def _set_status(user_id, status):
+    """Change one account status for a login test."""
+    connection = get_connection()
+    try:
+        connection.execute("UPDATE users SET status = ? WHERE id = ?", (status, user_id))
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def _force_password_change(user_id):
+    """Mark an account so the next page must be the password form."""
+    connection = get_connection()
+    try:
+        connection.execute(
+            "UPDATE users SET must_change_password = 1 WHERE id = ?",
+            (user_id,),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def _on_path(user_id, path):
+    """Build a signed-in request aimed at one page."""
+    request = _signed_in(user_id)
+    request.url = type("Address", (), {"path": path})()
+    return request
 
 
 def _signed_in(user_id):

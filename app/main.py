@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.database import init_db
-from app.errors import NotAllowedError, NotFoundError, ValidationError
+from app.errors import NotAllowedError, NotFoundError, PasswordChangeRequired, ValidationError
 from app.routes import (
     academy,
     accounts,
@@ -83,10 +83,16 @@ def _mount_routes(app):
 def _mount_errors(app):
     """Show a login redirect, a refusal, or a friendly error page."""
     app.add_exception_handler(NotAllowedError, not_allowed)
+    app.add_exception_handler(PasswordChangeRequired, password_change)
     app.add_exception_handler(NotFoundError, missing_record)
     app.add_exception_handler(ValidationError, invalid_input)
     app.add_exception_handler(404, missing_page)
     app.add_exception_handler(Exception, unexpected)
+
+
+async def password_change(request, exc):
+    """Send the person to the password page before any other page."""
+    return RedirectResponse(url="/change-password", status_code=303)
 
 
 async def not_allowed(request, exc):
