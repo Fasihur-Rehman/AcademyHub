@@ -1,0 +1,226 @@
+"""Tests for accounts, sessions, notifications, and the shared database."""
+
+import sqlite3
+
+import bcrypt
+import pytest
+
+from app.auth import get_academy_id, require_role
+from app.database import get_connection, init_db, log_action
+from app.errors import NotAllowedError, ValidationError
+from app.services.accounts import create_user, list_teachers
+from app.services.notifications import notify
+from app.utils import current_time
+
+
+class SessionRequest:
+    """A small stand-in that only stores the session dictionary."""
+
+    def __init__(self):
+        self.session = {}
+
+
+@pytest.fixture
+def database(tmp_path, monkeypatch):
+    """Create a fresh database file for one test."""
+    db_file = tmp_path / "accounts.db"
+    monkeypatch.setenv("ACADEMYHUB_DB", str(db_file))
+    init_db()
+    return str(db_file)
+
+
+def test_create_user_stores_a_hash_and_a_local_mobile(database):
+    """A student is saved with a bcrypt hash, not the original password."""
+    user_id = create_user(
+        "Ali Rahman",
+        "Ali@Example.com",
+        "+923001112233",
+        "academy1",
+        "student",
+        "1st Year",
+    )
+    connection = get_connection()
+    try:
+        row = connection.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    finally:
+        connection.close()
+    assert row["email"] == "ali@example.com"
+    assert row["mobile"] == "03001112233"
+    assert row["password_hash"] != "academy1"
+    assert bcrypt.checkpw(b"academy1", row["password_hash"].encode("utf-8"))
+
+
+def test_duplicate_email_tells_the_person_to_log_in(database):
+    """The second account with the same email is refused."""
+    create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student", "1st Year")
+    with pytest.raises(ValidationError) as caught:
+        create_user("Ali Rahman", "ali@example.com", "03001112244", "academy1", "student")
+    assert "Log in" in str(caught.value)
+
+
+def test_walk_in_can_omit_email_and_password(database):
+    """Two walk-in students may both have no email and no password."""
+    first = create_user("Sara", None, "03001110001", None, "student", "9th")
+    second = create_user("Hina", None, "03001110002", None, "student", "10th")
+    assert first != second
+
+
+def test_bad_password_is_refused(database):
+    """A password without a digit never reaches the database."""
+    with pytest.raises(ValidationError):
+        create_user("Ali Rahman", "ali@example.com", "03001112233", "academic", "student")
+
+
+def test_list_teachers_returns_only_active_teachers(database):
+    """Front desk staff and blocked teachers are left out."""
+    teacher_id = create_user("Ayesha Khan", "ayesha@example.com", "03002220001", "academy1", "teacher")
+    desk_id = create_user("Front Desk", "desk@example.com", "03002220002", "academy1", "front_desk")
+    admin_id = create_user("Academy Admin", "admin@example.com", "03002220003", "academy1", "academy_admin")
+    academy_id = _academy(admin_id)
+    _staff(academy_id, teacher_id, "BS Computer Science", "Programming", "3 years")
+    _staff(academy_id, desk_id, "", "", "")
+    teachers = list_teachers(academy_id)
+    assert teachers == [{"id": teacher_id, "name": "Ayesha Khan"}]
+
+
+def test_notify_saves_a_pending_row_and_ignores_a_bad_user(database):
+    """A real user gets a pending notice, and a missing user does not raise."""
+    user_id = create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student")
+    notify(user_id, "Your seat is held.")
+    notify(9999, "This person does not exist.")
+    notify(user_id, "   ")
+    connection = get_connection()
+    try:
+        rows = connection.execute("SELECT message, status FROM notifications").fetchall()
+    finally:
+        connection.close()
+    assert len(rows) == 1
+    assert rows[0]["message"] == "Your seat is held."
+    assert rows[0]["status"] == "pending"
+
+
+def test_log_action_stays_inside_the_caller_transaction(database):
+    """A rollback removes the audit row, because log_action does not commit."""
+    user_id = create_user("Platform Admin", "platform@example.com", "03001110009", "academy1", "platform_admin")
+    connection = get_connection()
+    try:
+        log_action(connection, user_id, "approve_academy", "academy 1")
+        connection.rollback()
+        count = connection.execute("SELECT COUNT(*) AS total FROM audit_log").fetchone()["total"]
+    finally:
+        connection.close()
+    assert count == 0
+
+
+def test_schema_rejects_an_unknown_role(database):
+    """The database itself refuses a role that is not in the fixed list."""
+    connection = get_connection()
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "INSERT INTO users (name, role) VALUES (?, ?)",
+                ("Bad Role", "parent"),
+            )
+    finally:
+        connection.close()
+
+
+def test_require_role_sends_a_signed_out_visitor_to_log_in(database):
+    """No session means the person is not logged in."""
+    with pytest.raises(NotAllowedError) as caught:
+        require_role(SessionRequest(), "student")
+    assert caught.value.logged_in is False
+
+
+def test_require_role_blocks_the_wrong_role(database):
+    """A student who opens a platform page is signed in but not allowed."""
+    user_id = create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student")
+    request = _signed_in(user_id)
+    with pytest.raises(NotAllowedError) as caught:
+        require_role(request, "platform_admin")
+    assert caught.value.logged_in is True
+
+
+def test_require_role_returns_the_shared_user_fields(database):
+    """A matching role returns id, name, email, role, and must_change_password."""
+    user_id = create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student")
+    user = require_role(_signed_in(user_id), "student")
+    assert user["id"] == user_id
+    assert user["name"] == "Ali Rahman"
+    assert user["email"] == "ali@example.com"
+    assert user["role"] == "student"
+    assert user["must_change_password"] == 0
+
+
+def test_old_session_version_is_rejected(database):
+    """Logging out bumps the stored version, so the old cookie stops working."""
+    user_id = create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student")
+    connection = get_connection()
+    try:
+        connection.execute("UPDATE users SET session_version = 1 WHERE id = ?", (user_id,))
+        connection.commit()
+    finally:
+        connection.close()
+    with pytest.raises(NotAllowedError) as caught:
+        require_role(_signed_in(user_id), "student")
+    assert caught.value.logged_in is False
+
+
+def test_get_academy_id_for_admin_desk_and_student(database):
+    """Admins and front desk resolve to their academy. A student does not."""
+    admin_id = create_user("Academy Admin", "admin@example.com", "03002220003", "academy1", "academy_admin")
+    desk_id = create_user("Front Desk", "desk@example.com", "03002220002", "academy1", "front_desk")
+    student_id = create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student")
+    academy_id = _academy(admin_id)
+    _staff(academy_id, desk_id, "", "", "")
+    assert get_academy_id({"id": admin_id, "role": "academy_admin"}) == academy_id
+    assert get_academy_id({"id": desk_id, "role": "front_desk"}) == academy_id
+    with pytest.raises(NotAllowedError):
+        get_academy_id({"id": student_id, "role": "student"})
+
+
+def _signed_in(user_id):
+    """Build a request whose session matches a new active user."""
+    request = SessionRequest()
+    request.session["user_id"] = user_id
+    request.session["session_version"] = 0
+    request.session["last_seen"] = current_time()
+    return request
+
+
+def _academy(admin_id):
+    """Insert one approved academy and return its id."""
+    connection = get_connection()
+    try:
+        cursor = connection.execute(
+            """
+            INSERT INTO academies (
+                admin_id, name, area, city, address, contact, email, programs,
+                description, working_hours, status
+            )
+            VALUES (?, 'City Academy', 'University Town', 'Peshawar', 'Jamrud Road',
+                    '0915700000', 'office@cityacademy.test', 'Computer Science',
+                    'Demo academy', 'Mon-Sat 14:00-20:00', 'approved')
+            """,
+            (admin_id,),
+        )
+        connection.commit()
+        return cursor.lastrowid
+    finally:
+        connection.close()
+
+
+def _staff(academy_id, user_id, qualification, subjects, experience):
+    """Link one person to an academy."""
+    connection = get_connection()
+    try:
+        connection.execute(
+            """
+            INSERT INTO academy_staff (academy_id, user_id, qualification, subjects, experience)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (academy_id, user_id, qualification, subjects, experience),
+        )
+        connection.commit()
+    finally:
+        connection.close()
