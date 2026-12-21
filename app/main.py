@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.database import init_db
+from app.jobs import start_jobs
 from app.errors import NotAllowedError, NotFoundError, PasswordChangeRequired, ValidationError
 from app.routes import (
     academy,
@@ -53,7 +54,7 @@ def create_app():
     """Build the site, create missing tables, and attach the error pages."""
     logging.basicConfig(level=logging.INFO)
     init_db()
-    app = FastAPI(title="AcademyHub")
+    app = FastAPI(title="AcademyHub", lifespan=start_jobs)
     app.add_middleware(SessionMiddleware, secret_key=load_secret(), same_site="lax")
     _mount_routes(app)
     _mount_errors(app)
