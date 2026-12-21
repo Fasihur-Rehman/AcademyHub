@@ -37,8 +37,8 @@ def record_payment(enrollment_id, amount, method, staff_id=None, reference=None)
         _check_payable(connection, enrollment, amount)
         if staff_id is not None:
             _check_staff(connection, staff_id, enrollment["academy_id"])
-        payment_id = _insert_payment(
-            connection, enrollment_id, amount, clean_method, "paid", clean_ref, staff_id, now
+        payment_id = _settle_or_insert_payment(
+            connection, enrollment_id, amount, clean_method, clean_ref, staff_id, now
         )
         connection.execute(
             "UPDATE enrollments SET status = 'active' WHERE id = ?",
@@ -84,8 +84,8 @@ def save_payment_attempt(enrollment_id, amount, method, status, reference):
         expire_old_holds(connection)
         enrollment = _load_enrollment(connection, enrollment_id)
         _check_payable(connection, enrollment, amount)
-        payment_id = _insert_payment(
-            connection, enrollment_id, amount, clean_method, status, clean_ref, None, now
+        payment_id = _update_or_insert_attempt(
+            connection, enrollment_id, amount, clean_method, status, clean_ref, now
         )
         log_action(
             connection,
@@ -197,6 +197,53 @@ def _check_staff(connection, staff_id, academy_id):
         raise ValidationError("This staff account is not linked to the enrollment's academy.")
 
 
+def _find_unconfirmed(connection, enrollment_id, reference):
+    """Find an unconfirmed payment row matching this enrollment and reference."""
+    if reference is None:
+        return None
+    return connection.execute(
+        """
+        SELECT id FROM payments
+        WHERE enrollment_id = ? AND reference = ? AND status = 'unconfirmed'
+        ORDER BY id DESC LIMIT 1
+        """,
+        (enrollment_id, reference),
+    ).fetchone()
+
+
+def _settle_or_insert_payment(connection, enrollment_id, amount, method, reference, staff_id, now):
+    """Turn a matching unconfirmed row into paid, or insert a new paid row."""
+    existing = _find_unconfirmed(connection, enrollment_id, reference)
+    if existing is not None:
+        connection.execute(
+            """
+            UPDATE payments
+            SET status = 'paid', amount = ?, method = ?, staff_id = ?, created_at = ?
+            WHERE id = ?
+            """,
+            (amount, method, staff_id, now, existing["id"]),
+        )
+        return existing["id"]
+    return _insert_payment(
+        connection, enrollment_id, amount, method, "paid", reference, staff_id, now
+    )
+
+
+def _update_or_insert_attempt(connection, enrollment_id, amount, method, status, reference, now):
+    """Update a matching unconfirmed row with its new attempt status, or insert one."""
+    existing = _find_unconfirmed(connection, enrollment_id, reference)
+    if existing is not None:
+        if status == "declined":
+            connection.execute(
+                "UPDATE payments SET status = 'declined', created_at = ? WHERE id = ?",
+                (now, existing["id"]),
+            )
+        return existing["id"]
+    return _insert_payment(
+        connection, enrollment_id, amount, method, status, reference, None, now
+    )
+
+
 def _insert_payment(connection, enrollment_id, amount, method, status, reference, staff_id, now):
     """Insert one payment row and return its id."""
     cursor = connection.execute(
@@ -213,7 +260,7 @@ def _insert_payment(connection, enrollment_id, amount, method, status, reference
 def _insert_receipt(connection, payment_id, now):
     """Insert a unique receipt row tied to this payment and return (id, number)."""
     number = f"AH-{now[:4]}-{payment_id:06d}"
-    token = secrets.token_urlsafe(32)
+    token = secrets.token_hex(16)
     cursor = connection.execute(
         """
         INSERT INTO receipts (payment_id, number, token, created_at)

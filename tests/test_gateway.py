@@ -19,6 +19,7 @@ from app.services.gateway import (
     send_to_gateway,
     take_online_payment,
 )
+from app.services.enrollment import create_enrollment
 from app.services.notifications import notify, send_pending_notifications
 
 
@@ -99,19 +100,63 @@ def test_unreachable_gateway_raises_connection_error(database, monkeypatch):
     assert status == "refunded"
 
 
+def _seed_pending_enrollment(student_id):
+    """Insert an approved academy, course, batch, and pending enrollment for tests."""
+    admin_id = create_user("Admin One", "admin@gw.test", "03001110001", "Pass1234", "academy_admin")
+    teacher_id = create_user("Teacher One", "teach@gw.test", "03001110002", "Pass1234", "teacher")
+    connection = get_connection()
+    try:
+        academy_id = connection.execute(
+            """
+            INSERT INTO academies
+                (admin_id, name, area, city, address, contact, email,
+                 programs, description, working_hours, status)
+            VALUES (?, 'City Academy', 'Hayatabad', 'Peshawar', 'Phase 3',
+                    '0915551234', 'info@city.pk', 'Computer Science',
+                    'Coaching center', '09:00-20:00', 'approved')
+            """,
+            (admin_id,),
+        ).lastrowid
+        course_id = connection.execute(
+            """
+            INSERT INTO courses
+                (academy_id, name, description, program, level, fee, duration_weeks, available)
+            VALUES (?, 'Programming Fundamentals', 'Intro course', 'Computer Science',
+                    '1st Year', 5000, 12, 1)
+            """,
+            (academy_id,),
+        ).lastrowid
+        batch_id = connection.execute(
+            """
+            INSERT INTO batches
+                (course_id, teacher_id, name, days, start_time, end_time,
+                 start_date, end_date, capacity, closed)
+            VALUES (?, ?, 'Morning A', 'Mon,Wed,Fri', '15:00', '16:30',
+                    '2026-01-05', '2026-03-30', 30, 0)
+            """,
+            (course_id, teacher_id),
+        ).lastrowid
+        connection.commit()
+    finally:
+        connection.close()
+    return create_enrollment(student_id, batch_id)
+
+
 def test_student_can_pay_a_pending_enrollment(database, monkeypatch):
-    """A paid mock result is handed to Khizer's record_payment function."""
+    """A paid mock result is handed to record_payment and issues a receipt."""
     student_id = create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student")
+    enrollment_id = _seed_pending_enrollment(student_id)
     monkeypatch.setattr("app.services.gateway._post", lambda path, payload: {"status": "paid"})
-    result = asyncio.run(take_online_payment(student_id, 1, "jazzcash", "paid"))
+    result = asyncio.run(take_online_payment(student_id, enrollment_id, "jazzcash", "paid"))
     assert result["status"] == "paid"
     assert result["receipt_id"] == 1
 
 
 def test_another_student_page_still_uses_the_shared_list(database):
-    """The pay page reads enrollments through Khizer's shared function."""
+    """The pay page reads enrollments through the shared list function."""
     student_id = create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student")
-    row = pending_payment(student_id, 1)
+    enrollment_id = _seed_pending_enrollment(student_id)
+    row = pending_payment(student_id, enrollment_id)
     assert row["fee"] == 5000
     with pytest.raises(NotFoundError):
         pending_payment(student_id, 99)
@@ -120,8 +165,9 @@ def test_another_student_page_still_uses_the_shared_list(database):
 def test_wrong_method_is_refused(database):
     """Cash is not an online method."""
     student_id = create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student")
+    enrollment_id = _seed_pending_enrollment(student_id)
     with pytest.raises(ValidationError):
-        asyncio.run(take_online_payment(student_id, 1, "cash", "paid"))
+        asyncio.run(take_online_payment(student_id, enrollment_id, "cash", "paid"))
 
 
 def test_pay_page_is_for_students(database):

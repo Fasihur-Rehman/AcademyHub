@@ -285,8 +285,12 @@ def test_save_payment_attempt_declined_unconfirmed_and_later_payment():
     assert "unconfirmed" in notices[-1]["message"]
 
     _execute("UPDATE enrollments SET created_at = ? WHERE id = ?", (_hours_ago(25), eid))
-    assert record_payment(eid, 5000, "bank", reference="BK-2") > 0
+    receipt_id = record_payment(eid, 5000, "bank", reference="BK-2")
+    assert receipt_id > 0
     assert _fetch_one("SELECT status FROM enrollments WHERE id = ?", (eid,))["status"] == "active"
+    settled = _fetch_one("SELECT status FROM payments WHERE id = ?", (unconfirmed_id,))
+    assert settled["status"] == "paid"
+    assert len(_fetch_all("SELECT id FROM payments WHERE reference = 'BK-2'")) == 1
 
 
 def test_save_payment_attempt_validation():
@@ -301,3 +305,15 @@ def test_save_payment_attempt_validation():
         save_payment_attempt(eid, 4000, "jazzcash", "declined", "JC-1")
     with pytest.raises(NotFoundError):
         save_payment_attempt(99999, 5000, "jazzcash", "declined", "JC-1")
+
+
+def test_unconfirmed_attempt_can_become_declined_without_duplicates():
+    """Updating an unconfirmed reference to declined edits that row in place."""
+    world = _make_world()
+    eid = world["enrollment_id"]
+    first_id = save_payment_attempt(eid, 5000, "jazzcash", "unconfirmed", "JC-99")
+    same_id = save_payment_attempt(eid, 5000, "jazzcash", "declined", "JC-99")
+    assert same_id == first_id
+    row = _fetch_one("SELECT status FROM payments WHERE id = ?", (first_id,))
+    assert row["status"] == "declined"
+    assert len(_fetch_all("SELECT id FROM payments WHERE reference = 'JC-99'")) == 1
