@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}Confirm enrollment - AcademyHub{% endblock %}
+
+{% block content %}
+<h1>Confirm enrollment</h1>
+
+<p><strong>Course:</strong> {{ batch.course_name }}</p>
+<p><strong>Academy:</strong> {{ batch.academy_name }}</p>
+<p><strong>Batch:</strong> {{ batch.batch_name }}</p>
+<p><strong>Teacher:</strong> {{ batch.teacher_name }}</p>
+<p><strong>Schedule:</strong> {{ batch.days }}, {{ batch.start_time }} - {{ batch.end_time }}</p>
+<p><strong>Dates:</strong> {{ batch.start_date }} to {{ batch.end_date }}</p>
+<p><strong>Fee:</strong> Rs. {{ batch.fee }}</p>
+<p><strong>Free seats:</strong> {{ batch.seats_left }}</p>
+
+{% if held %}
+    <p>
+        Your seat is held as <strong>pending</strong> (Enrollment ID #{{ held.id }}).
+        Complete payment within 24 hours so the seat is not released.
+        For cash payment, share this enrollment ID with the academy front desk.
+    </p>
+    <p><a href="/my-courses">Go to my courses</a></p>
+{% elif can_enroll %}
+    <p>Confirming reserves one seat for 24 hours while you complete payment.</p>
+    <form method="post" action="/enroll/{{ batch.id }}">
+        <button type="submit">Confirm 24-hour hold</button>
+    </form>
+{% endif %}
+
+<p><a href="/academies">Back to academies</a></p>
+{% endblock %}
