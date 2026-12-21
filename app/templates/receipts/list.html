@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}Receipts - AcademyHub{% endblock %}
+
+{% block content %}
+<h1>Receipts</h1>
+
+{% if receipts %}
+<table>
+    <thead>
+        <tr>
+            <th>Receipt</th>
+            {% if user.role != "student" %}
+                <th>Student</th>
+            {% endif %}
+            <th>Course</th>
+            <th>Amount</th>
+            <th>Date</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for receipt in receipts %}
+        <tr>
+            <td>{{ receipt.number }}</td>
+            {% if user.role != "student" %}
+                <td>{{ receipt.student_name }}</td>
+            {% endif %}
+            <td>{{ receipt.course_name }} ({{ receipt.batch_name }})</td>
+            <td>Rs. {{ receipt.amount }}</td>
+            <td>{{ receipt.paid_at }}</td>
+            <td><a href="/receipts/{{ receipt.id }}">View</a></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>No receipts are available yet.</p>
+{% endif %}
+{% endblock %}
