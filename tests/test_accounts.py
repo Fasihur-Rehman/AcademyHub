@@ -283,6 +283,148 @@ def test_register_login_and_logout_pages(database):
     assert after.headers["location"] == "/login"
 
 
+def test_submit_academy_saves_the_admin_and_the_academy_together(database):
+    """A valid application creates a pending academy and an academy admin."""
+    from app.services.platform_admin import get_registration, submit_academy
+
+    academy_id = submit_academy(_applicant(), _application(), _document())
+    saved = get_registration(academy_id)
+    assert saved["status"] == "pending"
+    assert saved["area"] == "Hayatabad"
+    assert saved["admin_email"] == "owner@example.com"
+    assert saved["document_path"].endswith(".png")
+    _delete_upload(saved["document_path"])
+
+
+def test_failed_academy_registration_keeps_neither_user_nor_file(database):
+    """A repeated email rolls back the academy and deletes the upload."""
+    import os
+
+    from app.services.platform_admin import submit_academy
+    from app.utils import data_path
+
+    create_user("Owner", "owner@example.com", "03006660001", "academy1", "academy_admin")
+    folder = data_path("uploads")
+    before = set(os.listdir(folder)) if os.path.isdir(folder) else set()
+    with pytest.raises(ValidationError) as caught:
+        submit_academy(_applicant(), _application(), _document())
+    after = set(os.listdir(folder)) if os.path.isdir(folder) else set()
+    assert "Log in" in str(caught.value)
+    assert before == after
+    connection = get_connection()
+    try:
+        count = connection.execute("SELECT COUNT(*) AS total FROM academies").fetchone()["total"]
+    finally:
+        connection.close()
+    assert count == 0
+
+
+def test_approve_and_reject_write_an_audit_row_and_a_notice(database):
+    """A platform admin can approve one academy and must give a reason to reject another."""
+    from app.services.platform_admin import approve_academy, reject_academy, submit_academy
+
+    platform_id = create_user("Platform Admin", "platform@example.com", "03001110009", "academy1", "platform_admin")
+    approved_id = submit_academy(_applicant(), _application(), _document())
+    rejected_id = submit_academy(
+        _applicant("other@example.com", "03006660002"),
+        _application("West Academy"),
+        _document(),
+    )
+    approve_academy(approved_id, platform_id)
+    with pytest.raises(ValidationError):
+        reject_academy(rejected_id, platform_id, "  ")
+    reject_academy(rejected_id, platform_id, "The document is unreadable.")
+    connection = get_connection()
+    try:
+        approved = connection.execute("SELECT status FROM academies WHERE id = ?", (approved_id,)).fetchone()
+        rejected = connection.execute(
+            "SELECT status, reject_reason FROM academies WHERE id = ?",
+            (rejected_id,),
+        ).fetchone()
+        audits = connection.execute("SELECT action FROM audit_log ORDER BY id").fetchall()
+        notices = connection.execute("SELECT COUNT(*) AS total FROM notifications").fetchone()["total"]
+        documents = connection.execute("SELECT document_path FROM academies").fetchall()
+    finally:
+        connection.close()
+    assert approved["status"] == "approved"
+    assert rejected["status"] == "rejected"
+    assert rejected["reject_reason"] == "The document is unreadable."
+    assert [row["action"] for row in audits] == ["approve_academy", "reject_academy"]
+    assert notices == 2
+    for row in documents:
+        _delete_upload(row["document_path"])
+
+
+def test_platform_pages_hide_registrations_from_a_student(database):
+    """Only a platform admin can open the review list and approve an academy."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.services.platform_admin import submit_academy
+
+    academy_id = submit_academy(_applicant(), _application(), _document())
+    create_user("Platform Admin", "platform@example.com", "03001110009", "academy1", "platform_admin")
+    create_user("Ali Rahman", "ali@example.com", "03001112233", "academy1", "student")
+    client = TestClient(app)
+    client.post("/login", data={"email": "ali@example.com", "password": "academy1"})
+    denied = client.get("/platform/registrations")
+    assert denied.status_code == 403
+    client.get("/logout")
+    client.post("/login", data={"email": "platform@example.com", "password": "academy1"})
+    listed = client.get("/platform/registrations")
+    assert "City Academy" in listed.text
+    decided = client.post(f"/platform/registrations/{academy_id}/approve", follow_redirects=True)
+    assert "The academy is approved" in decided.text
+    _delete_registration_uploads()
+
+
+def _applicant(email="owner@example.com", mobile="03006660001"):
+    """Build an academy applicant."""
+    return {"name": "Hina Shah", "email": email, "mobile": mobile, "password": "academy1"}
+
+
+def _application(name="City Academy"):
+    """Build a complete academy application."""
+    return {
+        "name": name,
+        "area": "Hayatabad",
+        "city": "Peshawar",
+        "address": "Phase 6, Hayatabad",
+        "contact": "0915000000",
+        "email": "office@city.test",
+        "programs": ["Computer Science"],
+        "description": "Evening classes for intermediate students.",
+        "working_hours": "Mon-Sat 15:00-20:00",
+    }
+
+
+def _document():
+    """Build a tiny PNG upload."""
+    return {"filename": "proof.png", "content": b"png-bytes"}
+
+
+def _delete_upload(name):
+    """Remove one test upload so the project folder stays clean."""
+    import os
+
+    from app.utils import data_path
+
+    path = os.path.join(data_path("uploads"), name)
+    if os.path.isfile(path):
+        os.remove(path)
+
+
+def _delete_registration_uploads():
+    """Remove every document saved by the page test."""
+    connection = get_connection()
+    try:
+        rows = connection.execute("SELECT document_path FROM academies").fetchall()
+    finally:
+        connection.close()
+    for row in rows:
+        _delete_upload(row["document_path"])
+
+
 def _set_status(user_id, status):
     """Change one account status for a login test."""
     connection = get_connection()

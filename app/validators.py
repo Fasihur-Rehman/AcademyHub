@@ -1,5 +1,6 @@
 """Checks that return (ok, message). A failed check explains how to fix the input."""
 
+import os
 import re
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -81,3 +82,48 @@ def check_level(level):
         joined = ", ".join(LEVELS)
         return False, f"Choose a level: {joined}."
     return True, ""
+
+
+def check_required(value, label, limit):
+    """Accept text and return the cleaned value when it fits the limit."""
+    if value is None or not str(value).strip():
+        return False, f"Enter the {label}."
+    clean = str(value).strip()
+    if len(clean) > limit:
+        return False, f"Use a {label} of {limit} characters or fewer."
+    return True, clean
+
+
+def check_programs(programs):
+    """Accept one or more programs from the fixed list."""
+    items = _program_items(programs)
+    if not items:
+        return False, "Choose at least one program."
+    unknown = [item for item in items if item not in PROGRAMS]
+    if unknown:
+        joined = ", ".join(PROGRAMS)
+        return False, f"Choose programs from this list: {joined}."
+    return True, ", ".join(items)
+
+
+def check_document(filename, content):
+    """Accept one PDF, JPG, or PNG of at most 5 MB."""
+    if not filename or content is None:
+        return False, "Attach one PDF, JPG, or PNG document."
+    extension = os.path.splitext(str(filename))[1].lower()
+    if extension not in (".pdf", ".jpg", ".jpeg", ".png"):
+        return False, "Attach a PDF, JPG, or PNG file."
+    if len(content) == 0:
+        return False, "The document is empty. Attach the academy registration file."
+    if len(content) > 5 * 1024 * 1024:
+        return False, "The document must be 5 MB or smaller."
+    return True, extension
+
+
+def _program_items(programs):
+    """Turn a string or a list into program names."""
+    if programs is None:
+        return []
+    if isinstance(programs, str):
+        return [part.strip() for part in programs.split(",") if part.strip()]
+    return [str(part).strip() for part in programs if str(part).strip()]

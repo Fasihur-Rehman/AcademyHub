@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Registrations{% endblock %}
+{% block content %}
+<h1>Academy registrations</h1>
+{% if rows %}
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>Academy</th>
+                <th>Area</th>
+                <th>City</th>
+                <th>Admin</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr>
+                <td><a href="/platform/registrations/{{ row.id }}">{{ row.name }}</a></td>
+                <td>{{ row.area }}</td>
+                <td>{{ row.city }}</td>
+                <td>{{ row.admin_name }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p>No academy is waiting for a decision.</p>
+{% endif %}
+{% endblock %}

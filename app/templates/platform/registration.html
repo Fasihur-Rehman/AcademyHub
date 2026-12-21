@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Review academy{% endblock %}
+{% block content %}
+<h1>{{ academy.name }}</h1>
+<p>Status: {{ academy.status }}</p>
+<ul>
+    <li>Admin: {{ academy.admin_name }} ({{ academy.admin_email }}, {{ academy.admin_mobile }})</li>
+    <li>Area: {{ academy.area }}</li>
+    <li>City: {{ academy.city }}</li>
+    <li>Address: {{ academy.address }}</li>
+    <li>Contact: {{ academy.contact }}</li>
+    <li>Email: {{ academy.email }}</li>
+    <li>Programs: {{ academy.programs }}</li>
+    <li>Hours: {{ academy.working_hours }}</li>
+</ul>
+<p>{{ academy.description }}</p>
+{% if academy.reject_reason %}
+<p>Reason: {{ academy.reject_reason }}</p>
+{% endif %}
+{% if academy.document_path %}
+<p><a href="/platform/registrations/{{ academy.id }}/document">Open the document</a></p>
+{% endif %}
+{% if academy.status == "pending" %}
+<form method="post" action="/platform/registrations/{{ academy.id }}/approve">
+    <button type="submit">Approve</button>
+</form>
+<form method="post" action="/platform/registrations/{{ academy.id }}/reject">
+    <label for="reason">Reason for rejection</label>
+    <textarea id="reason" name="reason" required></textarea>
+    <button type="submit">Reject</button>
+</form>
+{% endif %}
+<p><a href="/platform/registrations">Back to the list</a></p>
+{% endblock %}

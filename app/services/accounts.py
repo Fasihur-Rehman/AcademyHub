@@ -23,8 +23,22 @@ MAX_FAILURES = 5
 
 def create_user(name, email, mobile, password, role, level=None):
     """Insert a user and return the new id. Email and password may be None."""
+    connection = get_connection()
+    try:
+        user_id = save_new_user(connection, name, email, mobile, password, role, level)
+        connection.commit()
+        return user_id
+    except (ValidationError, sqlite3.Error):
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def save_new_user(connection, name, email, mobile, password, role, level=None):
+    """Insert a user inside the caller's transaction and return the id."""
     clean = _checked_fields(name, email, mobile, password, role, level)
-    return _insert_user(clean)
+    return _insert_row(connection, clean)
 
 
 def list_teachers(academy_id):
@@ -95,9 +109,8 @@ def _optional_password(password):
     return hashed.decode("utf-8")
 
 
-def _insert_user(clean):
+def _insert_row(connection, clean):
     """Save the user. A repeated email tells the person to log in."""
-    connection = get_connection()
     try:
         cursor = connection.execute(
             """
@@ -113,17 +126,13 @@ def _insert_user(clean):
                 clean["level"],
             ),
         )
-        connection.commit()
-        return cursor.lastrowid
     except sqlite3.IntegrityError as error:
-        connection.rollback()
         if "users.email" not in str(error):
             raise
         raise ValidationError(
             "This email is already registered. Log in instead of creating a new account."
         ) from error
-    finally:
-        connection.close()
+    return cursor.lastrowid
 
 
 def _raise_if_bad(ok, message):
