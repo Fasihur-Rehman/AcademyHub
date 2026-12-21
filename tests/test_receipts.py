@@ -195,27 +195,35 @@ def test_verify_token_checks_match_academy_and_statuses():
     w = _make_world()
     token = w["receipt"]["token"]
 
-    assert verify_token("   ")["valid"] is False
-    assert "no receipt matched" in verify_token("wrong-token")["reason"].lower()
+    blank = verify_token("   ")
+    assert blank["valid"] is False
+    assert blank["result"] == "Invalid"
+    wrong = verify_token("wrong-token")
+    assert wrong["result"] == "Invalid"
+    assert "no receipt matched" in wrong["reason"].lower()
 
     cross = verify_token(token, academy_id=w["other_academy"])
     assert cross["valid"] is False
+    assert cross["result"] == "Other Academy"
     assert cross["receipt"] is None
     assert "different academy" in cross["reason"]
 
     ok = verify_token(token, academy_id=w["academy_id"])
     assert ok["valid"] is True
+    assert ok["result"] == "Valid"
     assert ok["receipt"]["number"] == w["receipt"]["number"]
 
     _execute("UPDATE enrollments SET status = 'cancelled' WHERE id = ?", (w["enrollment_id"],))
     cancelled = verify_token(token, academy_id=w["academy_id"])
     assert cancelled["valid"] is False
+    assert cancelled["result"] == "Cancelled"
     assert "no longer active" in cancelled["reason"]
 
     _execute("UPDATE enrollments SET status = 'active' WHERE id = ?", (w["enrollment_id"],))
     _execute("UPDATE payments SET status = 'declined' WHERE id = ?", (w["receipt"]["payment_id"],))
     unpaid = verify_token(token, academy_id=w["academy_id"])
     assert unpaid["valid"] is False
+    assert unpaid["result"] == "Payment Pending"
     assert "not marked as paid" in unpaid["reason"]
 
 
@@ -320,3 +328,39 @@ def test_frontdesk_verify_routes_and_scanner_asset():
     admin_ok = client.post("/frontdesk/verify", data={"token": token})
     assert admin_ok.status_code == 200
     assert "Valid receipt - allow student entry." in admin_ok.text
+
+
+def test_api_verify_is_frontdesk_only_and_hides_other_academies():
+    """GET /api/verify/{token} restricts access to front desk and returns structured results."""
+    w = _make_world()
+    token = w["receipt"]["token"]
+    client = _build_client()
+
+    guest = client.get(f"/api/verify/{token}", follow_redirects=False)
+    assert guest.status_code == 303
+
+    client.get(f"/_test/login/{w['student_id']}")
+    assert client.get(f"/api/verify/{token}").status_code == 403
+
+    client.get(f"/_test/login/{w['admin_id']}")
+    assert client.get(f"/api/verify/{token}").status_code == 403
+
+    client.get(f"/_test/login/{w['desk_id']}")
+    ok = client.get(f"/api/verify/{token}")
+    assert ok.status_code == 200
+    data = ok.json()
+    assert data["result"] == "Valid"
+    assert data["valid"] is True
+    assert data["receipt"]["number"] == w["receipt"]["number"]
+    assert data["receipt"]["student_name"] == "Student One"
+
+    missing = client.get("/api/verify/no-such-token").json()
+    assert missing["result"] == "Invalid"
+    assert missing["receipt"] is None
+
+    client.get(f"/_test/login/{w['other_desk']}")
+    other = client.get(f"/api/verify/{token}").json()
+    assert other["result"] == "Other Academy"
+    assert other["valid"] is False
+    assert other["receipt"] is None
+    assert "Student One" not in str(other)
