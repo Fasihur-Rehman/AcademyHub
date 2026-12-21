@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block title %}Walk-in registration - AcademyHub{% endblock %}
+
+{% block content %}
+<h1>Walk-in registration</h1>
+<p>Register a student who visits the academy desk, hold a seat, and optionally record cash right away.</p>
+
+{% if batches %}
+<form method="post" action="/frontdesk/walkin">
+    <p>
+        <label for="name">Student name</label><br>
+        <input id="name" name="name" type="text" maxlength="100" value="{{ form.name }}">
+    </p>
+    <p>
+        <label for="mobile">Mobile number (03XXXXXXXXX or +92...)</label><br>
+        <input id="mobile" name="mobile" type="text" value="{{ form.mobile }}" placeholder="03001234567">
+    </p>
+    <p>
+        <label for="level">Class level (optional)</label><br>
+        <select id="level" name="level">
+            <option value="">Not specified</option>
+            {% for lvl in levels %}
+                <option value="{{ lvl }}" {% if form.level == lvl %}selected{% endif %}>{{ lvl }}</option>
+            {% endfor %}
+        </select>
+    </p>
+    <p>
+        <label for="batch_id">Batch</label><br>
+        <select id="batch_id" name="batch_id">
+            <option value="">Choose a batch</option>
+            {% for b in batches %}
+                <option value="{{ b.id }}" {% if form.batch_id == (b.id | string) %}selected{% endif %}>
+                    {{ b.course_name }} - {{ b.batch_name }} ({{ b.days }}, {{ b.start_time }}-{{ b.end_time }}, Rs. {{ b.fee }}, {{ b.seats_left }} seats)
+                </option>
+            {% endfor %}
+        </select>
+    </p>
+    <p>
+        <label>
+            <input type="checkbox" name="collect_cash" value="1" {% if form.collect_cash == "1" %}checked{% endif %}>
+            Collect cash fee now and issue QR receipt
+        </label>
+    </p>
+    <p>
+        <label for="reference">Receipt note / reference (optional)</label><br>
+        <input id="reference" name="reference" type="text" maxlength="100" value="{{ form.reference }}">
+    </p>
+    <button type="submit">Register walk-in student</button>
+</form>
+{% else %}
+<p>No open batches are available at your academy right now.</p>
+{% endif %}
+
+<p><a href="/frontdesk/cash">Back to cash payments</a></p>
+{% endblock %}
