@@ -52,12 +52,17 @@ def _schedule(start_date=None, end_date=None, **overrides):
         "days": "Mon,Wed",
         "start_time": "10:00",
         "end_time": "11:00",
-        "start_date": (start_date or today).isoformat(),
-        "end_date": (end_date or today + datetime.timedelta(days=14)).isoformat(),
+        "start_date": _date_text(start_date or today),
+        "end_date": _date_text(end_date or today + datetime.timedelta(days=14)),
         "capacity": 10,
     }
     values.update(overrides)
     return values
+
+
+def _date_text(value):
+    """Keep test-supplied malformed date strings available for validation."""
+    return value.isoformat() if isinstance(value, datetime.date) else value
 
 
 def _two_academies(connection):
@@ -170,6 +175,29 @@ def test_date_ranges_must_overlap_before_a_clash_is_reported(database):
         **_schedule(start_date=second_start, end_date=second_start + datetime.timedelta(days=4)),
     )
     assert created > 0
+
+
+def test_batch_rejects_noncanonical_times_dates_and_capacity(database):
+    """Batch values must match the database's exact time/date/integer formats."""
+    connection = get_connection()
+    try:
+        teacher_id, ((academy_id, course_id), _) = _two_academies(connection)
+        connection.commit()
+    finally:
+        connection.close()
+
+    with pytest.raises(ValidationError, match="HH:MM"):
+        create_batch(
+            academy_id, course_id, teacher_id, **_schedule(start_time="9:00")
+        )
+    with pytest.raises(ValidationError, match="YYYY-MM-DD"):
+        create_batch(
+            academy_id, course_id, teacher_id, **_schedule(start_date="20261201")
+        )
+    with pytest.raises(ValidationError, match="whole-number capacity"):
+        create_batch(
+            academy_id, course_id, teacher_id, **_schedule(capacity="1_0")
+        )
 
 
 def test_unapproved_admin_cannot_create_a_batch(database):

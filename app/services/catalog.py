@@ -238,8 +238,11 @@ def _clean_course(name, description, program, level, fee, duration_weeks):
 
 def _course_integer(value, label, minimum):
     """Parse a non-negative fee or a positive duration."""
+    text = "" if value is None else str(value).strip()
+    if not text.isascii() or not text.isdigit():
+        raise ValidationError(f"Enter a whole-number {label}.")
     try:
-        number = int(str(value).strip())
+        number = int(text)
     except (TypeError, ValueError):
         raise ValidationError(f"Enter a whole-number {label}.") from None
     if number < minimum:

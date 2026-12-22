@@ -240,21 +240,37 @@ def _clean_days(days):
 
 def _validate_time_range(days, start_time, end_time):
     """Validate both clock values and require a positive interval."""
+    for value in (start_time, end_time):
+        text = "" if value is None else str(value).strip()
+        if (
+            len(text) != 5
+            or text[2] != ":"
+            or not text[:2].isdigit()
+            or not text[3:].isdigit()
+        ):
+            raise ValidationError("Enter times as HH:MM, for example 15:00.")
     times_overlap(days, start_time, end_time, days, start_time, end_time)
 
 
 def _clean_date(value, label):
     """Accept an exact ISO calendar date."""
     try:
-        return datetime.date.fromisoformat(str(value).strip()).isoformat()
+        text = str(value).strip()
+        parsed = datetime.date.fromisoformat(text)
+        if parsed.isoformat() != text:
+            raise ValueError
+        return text
     except (TypeError, ValueError):
         raise ValidationError(f"Enter the {label} as YYYY-MM-DD.") from None
 
 
 def _positive_integer(value, label):
     """Parse a positive integer."""
+    text = "" if value is None else str(value).strip()
+    if not text.isascii() or not text.isdigit():
+        raise ValidationError(f"Enter a whole-number {label}.")
     try:
-        number = int(str(value).strip())
+        number = int(text)
     except (TypeError, ValueError):
         raise ValidationError(f"Enter a whole-number {label}.") from None
     if number < 1:
