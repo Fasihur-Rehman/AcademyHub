@@ -7,4 +7,18 @@
 <p>{{ course.program }} · {{ course.level }}</p>
 <p>Fee: Rs {{ course.fee }}</p>
 <p>Duration: {{ course.duration_weeks }} weeks</p>
+<h2>Current batches</h2>
+{% if batches %}
+<ul>
+    {% for batch in batches %}
+    <li>
+        <strong>{{ batch.name }}</strong> — {{ batch.days }}, {{ batch.start_time }}–{{ batch.end_time }}
+        ({{ batch.start_date }} to {{ batch.end_date }}), Teacher: {{ batch.teacher_name }};
+        {{ batch.seats_left }} seats left{% if batch.closed %} — closed{% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>No current batches are listed for this course.</p>
+{% endif %}
 {% endblock %}

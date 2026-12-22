@@ -8,6 +8,7 @@ from app.services.catalog import (
     get_public_academy,
     get_public_course,
     list_public_academies,
+    list_public_course_batches,
     list_public_courses,
 )
 from app.utils import page_data, templates
@@ -58,6 +59,7 @@ def course_page(request: Request, course_id: int):
     course = get_public_course(course_id)
     context = page_data(request)
     context["course"] = course
+    context["batches"] = list_public_course_batches(course_id)
     return templates.TemplateResponse(
         request,
         "catalog/course.html",
@@ -93,3 +95,13 @@ def course_api(course_id: int):
         return get_public_course(course_id)
     except NotFoundError as error:
         return JSONResponse({"detail": str(error)}, status_code=404)
+
+
+@router.get("/api/courses/{course_id}/batches")
+def course_batches_api(course_id: int):
+    """Return date-active batches only when the course is publicly visible."""
+    try:
+        get_public_course(course_id)
+    except NotFoundError as error:
+        return JSONResponse({"detail": str(error)}, status_code=404)
+    return list_public_course_batches(course_id)
