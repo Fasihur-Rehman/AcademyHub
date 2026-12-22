@@ -184,3 +184,48 @@ def test_unapproved_academy_admin_cannot_add_course(database):
         assert connection.execute("SELECT id FROM courses").fetchall() == []
     finally:
         connection.close()
+
+
+def test_approved_admin_course_routes_add_update_and_remove(database):
+    """The approved academy course screens exercise the managed lifecycle."""
+    admin_id = create_user(
+        "Admin", "approved@example.test", "03000000001", "password1", "academy_admin"
+    )
+    connection = get_connection()
+    try:
+        _insert_academy(connection, admin_id)
+        connection.commit()
+    finally:
+        connection.close()
+    from app.main import app
+
+    client = TestClient(app)
+    client.post(
+        "/login",
+        data={"email": "approved@example.test", "password": "password1"},
+    )
+    assert client.get("/academy/courses").status_code == 200
+    data = {
+        "name": "Drawing",
+        "description": "Introductory class",
+        "program": "Arts",
+        "level": "9th",
+        "fee": "1000",
+        "duration_weeks": "8",
+    }
+    created = client.post("/academy/courses", data=data)
+    assert created.status_code == 200 and "Drawing" in created.text
+    connection = get_connection()
+    try:
+        course_id = connection.execute(
+            "SELECT id FROM courses WHERE name = 'Drawing'"
+        ).fetchone()["id"]
+    finally:
+        connection.close()
+    updated = client.post(
+        f"/academy/courses/{course_id}/update",
+        data={**data, "name": "Drawing II"},
+    )
+    assert updated.status_code == 200 and "Drawing II" in updated.text
+    removed = client.post(f"/academy/courses/{course_id}/remove")
+    assert removed.status_code == 200 and "No courses have been added" in removed.text
