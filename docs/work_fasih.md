@@ -32,7 +32,7 @@ Completed:
 
 Completed:
 
-- `expire_old_holds` runs every five minutes while the site is open. Khizer's real function will replace the `# TEMP` stand-in when it is merged.
+- `expire_old_holds` runs every five minutes while the site is open.
 - Navigation already includes the shared links for every role.
 
 ## Stage 3 — mock gateway and notifications
@@ -50,12 +50,12 @@ Completed on `feature/fasih-module` after merging Khizer's Stage 1 and Stage 2 b
 
 - Updated `app/services/payments.py` so `record_payment` and `save_payment_attempt` transition matching `unconfirmed` rows in place instead of inserting duplicate payment rows, and switched receipt tokens to `secrets.token_hex(16)`.
 - Updated `tests/test_gateway.py` to seed real academy, course, batch, and enrollment rows instead of relying on Khizer's old `# TEMP` enrollment list.
-- Added exact `result` statuses (`Valid`, `Payment Pending`, `Cancelled`, `Invalid`, `Other Academy`) to `verify_token` and added front-desk-only `GET /api/verify/{token}` in `app/routes/receipts.py` with safe database error handling.
+- Added exact `result` statuses (`Valid`, `Payment Pending`, `Cancelled`, `Invalid`, `Other Academy`) to `verify_token` and added front-desk-only `GET /api/verify/{token}` in `app/routes/receipts.py` with safe database error handling and `Cache-Control: no-store`.
 - Added `find_students_by_mobile` and `create_walkin_enrollment` so `/frontdesk/walkin` looks up existing students sharing a mobile number, requires class level for new students, checks free seats before creating a user, and lets staff reuse a student or confirm a new sibling.
 - Built `/academy/enrollments` search, filters, detail view, and cancellation (UC-19), student cancellation confirmation flow (`/enrollments/{id}/cancel`, UC-13), and `/academy/refunds` with cash hand-over, online mock gateway calls, unreachable/retry handling, and rejection reasons (UC-20).
 - Wired `/receipts` (student) and `/academy/refunds` (academy admin) into `base.html`, and linked `/pay/{id}` and `/enrollments/{id}/cancel` from `/my-courses`.
-- Added tests across `tests/test_payments.py`, `tests/test_receipts.py`, `tests/test_stage2.py`, and `tests/test_refunds.py` (90 tests total passing).
+- Merged `main` (including Abdul Haseeb's PR #4, Khizer's PR #2, PR #5, and PR #6), resolved conflicts in `app/routes/receipts.py` and `tests/test_receipts.py`, mounted Haseeb's `reports` router in `app/main.py`, confirmed zero `# TEMP` markers remain, and passed all **154 tests**.
 
 ## Final step
 
-Not packaged as an `.exe` in Git. The PyInstaller command is in the README. Still waiting on Abdul Haseeb's module to replace the leftover `# TEMP` stand-ins in `app/services/catalog.py` (`seats_left`, `get_batch`) and `app/services/teacher.py` (`get_teacher_batches`).
+Not packaged as an `.exe` in Git. The PyInstaller command is in the README. All three members' modules are merged and tested; only building/testing the standalone `.exe` remains before submission.
