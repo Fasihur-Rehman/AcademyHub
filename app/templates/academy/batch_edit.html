@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Edit batch{% endblock %}
+{% block content %}
+<h1>Edit batch</h1>
+<form method="post" action="/academy/batches/{{ form.id }}">
+    {% include "academy/batch_fields.html" %}
+    <button type="submit">Save changes</button>
+</form>
+<p>Changing days or times notifies the enrolled students.</p>
+<p><a href="/academy/batches">Back to batches</a></p>
+{% endblock %}

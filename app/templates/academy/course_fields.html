@@ -1,0 +1,10 @@
+<label>Course name <input type="text" name="name" value="{{ form.name }}" required></label>
+<label>Description <textarea name="description" required>{{ form.description }}</textarea></label>
+<label>Program
+    <select name="program">{% for item in programs %}<option value="{{ item }}" {% if form.program == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+</label>
+<label>Level
+    <select name="level">{% for item in levels %}<option value="{{ item }}" {% if form.level == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+</label>
+<label>Fee (PKR, whole number) <input type="text" name="fee" value="{{ form.fee }}" required></label>
+<label>Duration (weeks) <input type="text" name="duration_weeks" value="{{ form.duration_weeks }}" required></label>

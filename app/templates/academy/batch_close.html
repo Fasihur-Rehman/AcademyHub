@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Close batch{% endblock %}
+{% block content %}
+<h1>Close {{ batch.name }}?</h1>
+<p>New students will not be able to enroll. Students already enrolled stay in the batch.</p>
+<form method="post" action="/academy/batches/{{ batch.id }}/close">
+    <button type="submit">Yes, close it</button>
+</form>
+<p><a href="/academy/batches">Cancel</a></p>
+{% endblock %}
