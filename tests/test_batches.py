@@ -108,3 +108,40 @@ def test_seats_left_rejects_a_missing_batch(database):
             seats_left(connection, 999)
     finally:
         connection.close()
+
+
+def test_get_batch_returns_joined_catalog_details(database):
+    """A batch lookup returns its teacher, course, and academy fields."""
+    connection = get_connection()
+    try:
+        batch_id = _insert_batch(connection, 7)
+        connection.commit()
+    finally:
+        connection.close()
+
+    assert get_batch(batch_id) == {
+        "id": batch_id,
+        "name": "Test Batch",
+        "days": "Mon,Wed",
+        "start_time": "15:00",
+        "end_time": "16:00",
+        "start_date": "2026-01-01",
+        "end_date": "2026-12-31",
+        "capacity": 7,
+        "closed": 0,
+        "teacher_id": 2,
+        "teacher_name": "Teacher",
+        "course_id": 1,
+        "course_name": "Test Course",
+        "fee": 1000,
+        "available": 1,
+        "academy_id": 1,
+        "academy_name": "Test Academy",
+        "academy_status": "approved",
+    }
+
+
+def test_get_batch_rejects_a_missing_batch(database):
+    """A missing batch raises a clear not-found error."""
+    with pytest.raises(NotFoundError, match="Choose an existing batch"):
+        get_batch(999)
