@@ -58,4 +58,4 @@ Completed on `feature/fasih-module` after merging Khizer's Stage 1 and Stage 2 b
 
 ## Final step
 
-Not packaged as an `.exe` in Git. The PyInstaller command is in the README. All three members' modules are merged and tested; only building/testing the standalone `.exe` remains before submission.
+Built and smoke-tested `dist\AcademyHub.exe` (28.7 MB) with PyInstaller locally (not committed to Git; `dist/`, `build/`, and `*.spec` are in `.gitignore`). Fixed the PyInstaller `--add-data` destination in `README.md` from `app/schema.sql;app/schema.sql` to `app/schema.sql;app` after the smoke test caught a `PermissionError` on startup. Verified in an isolated temp folder that the exe creates `academyhub.db` and `secret.key` next to itself, serves `/`, `/academies`, `/login`, `/register`, `/register-academy`, `/notices`, `/static/style.css`, and `/static/html5-qrcode.min.js`, and handles `POST /register` (303). Remaining: test the exe on a Windows PC without Python.

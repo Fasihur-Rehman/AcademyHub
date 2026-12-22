@@ -28,7 +28,7 @@ All pages are integrated and ready to try:
 To build a Windows program after Python is installed:
 
 ```
-.venv\Scripts\pyinstaller --noconfirm --onefile --name AcademyHub --add-data "app/templates;app/templates" --add-data "app/static;app/static" --add-data "app/schema.sql;app/schema.sql" run.py
+.venv\Scripts\pyinstaller --noconfirm --onefile --name AcademyHub --add-data "app/templates;app/templates" --add-data "app/static;app/static" --add-data "app/schema.sql;app" run.py
 ```
 
 Copy `dist\AcademyHub.exe` to a folder on a PC without Python. The first run writes `academyhub.db` and `secret.key` next to the exe. Set `ACADEMYHUB_DEMO_PASSWORD`, then run `seed.py` on a machine that has Python if you need sample accounts before packaging, or create accounts on the Register page.
@@ -52,6 +52,6 @@ All three members' modules (Fasih, Abdul Haseeb, and Muhammad Khizer) are now me
 
 Remaining before final submission:
 
-- Build and test the standalone Windows `.exe` via PyInstaller on a PC without Python.
+- Test `dist\AcademyHub.exe` on a separate Windows PC without Python (already built and smoke-tested locally on this machine).
 
 The computer used for this setup has Python 3.14. The project target remains Python 3.12, and the packages are pinned from the versions installed here.
