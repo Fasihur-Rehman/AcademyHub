@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Timetable{% endblock %}
+{% block content %}
+<h1>My timetable</h1>
+{% if week %}
+<div class="table-wrap"><table>
+    <tr><th>Day</th><th>Time</th><th>Course</th><th>Academy</th><th>Teacher</th></tr>
+    {% for day, rows in week.items() %}{% for row in rows %}
+    <tr><td>{{ day }}</td><td>{{ row.start_time }}–{{ row.end_time }}</td><td>{{ row.course_name }}</td>
+        <td>{{ row.academy_name }}</td><td>{{ row.teacher_name }}</td></tr>
+    {% endfor %}{% endfor %}
+</table></div>
+{% else %}
+<p>You have no active classes yet. <a href="/academies">Browse academies</a> to enroll.</p>
+{% endif %}
+{% endblock %}

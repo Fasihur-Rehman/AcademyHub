@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ course.name }}{% endblock %}
+{% block content %}
+<h1>{{ course.name }}</h1>
+<p><a href="/academies/{{ course.academy_id }}">{{ course.academy_name }}</a></p>
+<p>{{ course.description or "Not provided" }}</p>
+<ul>
+    <li>Fee: PKR {{ course.fee }}</li>
+    <li>Duration: {{ course.duration_weeks }} weeks</li>
+    <li>{{ course.program }}, {{ course.level }}</li>
+</ul>
+<h2>Batches</h2>
+{% if course.batches %}
+{% for batch in course.batches %}
+<div class="batch">
+    <h3>{{ batch.name }}</h3>
+    <p>{{ batch.days }}, {{ batch.start_time }}–{{ batch.end_time }}</p>
+    <p>Seats left: {% if batch.seats_left <= 0 %}Full{% else %}{{ batch.seats_left }}{% endif %}</p>
+    <p>Teacher: {{ batch.teacher_name }}. Qualification: {{ batch.qualification or "Not provided" }}.
+       Subjects: {{ batch.subjects or "Not provided" }}. Experience: {{ batch.experience or "Not provided" }}.</p>
+    {% if batch.seats_left > 0 %}<p><a href="/enroll/{{ batch.id }}">Enroll</a></p>{% endif %}
+</div>
+{% endfor %}
+{% else %}
+<p>No open batches yet. Check again soon.</p>
+{% endif %}
+{% endblock %}

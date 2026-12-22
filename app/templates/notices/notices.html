@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Board notices{% endblock %}
+{% block content %}
+<h1>BISE Peshawar notices</h1>
+{% if notices %}
+<p>Last saved: {{ fetched_at }}</p>
+<ul>
+    {% for item in notices %}<li><a href="{{ item.link }}" rel="noopener">{{ item.title }}</a></li>{% endfor %}
+</ul>
+{% else %}
+<p>No notices have been saved yet. Try again when the board site is reachable.</p>
+{% endif %}
+{% endblock %}

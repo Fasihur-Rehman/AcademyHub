@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ academy.name }}{% endblock %}
+{% block content %}
+<h1>{{ academy.name }}</h1>
+{% if academy.logo_path %}<img src="/logos/{{ academy.logo_path.split('/')[-1] }}" alt="{{ academy.name }} logo" width="120">{% endif %}
+<p>{{ academy.description or "Not provided" }}</p>
+<ul>
+    <li>Address: {{ academy.address or "Not provided" }}, {{ academy.area }}, {{ academy.city }}</li>
+    <li>Contact: {{ academy.contact or "Not provided" }}</li>
+    <li>Working hours: {{ academy.working_hours or "Not provided" }}</li>
+    <li>Programs: {{ academy.programs or "Not provided" }}</li>
+</ul>
+<h2>Courses</h2>
+{% if academy.courses %}
+<div class="table-wrap"><table>
+    <tr><th>Course</th><th>Program</th><th>Level</th><th>Fee</th><th>Weeks</th></tr>
+    {% for course in academy.courses %}
+    <tr><td><a href="/courses/{{ course.id }}">{{ course.name }}</a></td><td>{{ course.program }}</td>
+        <td>{{ course.level }}</td><td>PKR {{ course.fee }}</td><td>{{ course.duration_weeks }}</td></tr>
+    {% endfor %}
+</table></div>
+{% else %}
+<p>This academy has no courses yet.</p>
+{% endif %}
+<p><a href="/academies">Back to academies</a></p>
+{% endblock %}
