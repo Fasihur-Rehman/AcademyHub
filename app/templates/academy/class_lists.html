@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Class lists{% endblock %}
+{% block content %}
+<h1>Class lists</h1>
+<form method="get" action="/frontdesk/class-lists">
+    <label>Batch
+        <select name="batch_id">
+            {% for batch in batches %}<option value="{{ batch.id }}" {% if chosen and chosen.id == batch.id %}selected{% endif %}>{{ batch.course_name }} – {{ batch.name }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>Search by name <input type="text" name="q" value="{{ q }}"></label>
+    <button type="submit">Show</button>
+</form>
+{% if chosen %}
+    {% if students %}
+    <div class="table-wrap"><table>
+        <tr><th>Name</th><th>Mobile</th><th>Enrollment</th><th>Payment</th></tr>
+        {% for row in students %}
+        <tr><td>{{ row.name }}</td><td>{{ row.mobile }}</td><td>{{ row.status }}</td><td>{{ row.payment_status }}</td></tr>
+        {% endfor %}
+    </table></div>
+    {% else %}
+    <p>No students found for this batch.</p>
+    {% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<h1>Reports</h1>
+<form method="get" action="/academy/reports">
+    <label>Report
+        <select name="kind">
+            <option value="enrollment" {% if kind == "enrollment" %}selected{% endif %}>Enrollments</option>
+            <option value="payment" {% if kind == "payment" %}selected{% endif %}>Payments</option>
+        </select>
+    </label>
+    <label>From (YYYY-MM-DD) <input type="text" name="start" value="{{ start }}" required></label>
+    <label>To (YYYY-MM-DD) <input type="text" name="end" value="{{ end }}" required></label>
+    <label>Course
+        <select name="course_id"><option value="">All</option>
+            {% for item in courses %}<option value="{{ item.id }}" {% if course_id == item.id|string %}selected{% endif %}>{{ item.name }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>Batch
+        <select name="batch_id"><option value="">All</option>
+            {% for item in batches %}<option value="{{ item.id }}" {% if batch_id == item.id|string %}selected{% endif %}>{{ item.course_name }} – {{ item.name }}</option>{% endfor %}
+        </select>
+    </label>
+    <button type="submit">Show report</button>
+</form>
+{% if report %}
+    {% if not report.total %}
+    <p>No records for these dates and filters.</p>
+    {% else %}
+    <p>
+        <a href="/academy/reports?kind={{ kind }}&start={{ start|urlencode }}&end={{ end|urlencode }}&course_id={{ course_id|urlencode }}&batch_id={{ batch_id|urlencode }}&export=csv">Download CSV</a> ·
+        <a href="/academy/reports?kind={{ kind }}&start={{ start|urlencode }}&end={{ end|urlencode }}&course_id={{ course_id|urlencode }}&batch_id={{ batch_id|urlencode }}&export=pdf">Download PDF</a>
+    </p>
+    {% if kind == "payment" %}
+    <ul>
+        <li>Online total: PKR {{ report.online_total }}</li>
+        <li>Cash total: PKR {{ report.cash_total }}</li>
+        <li>Refunds: PKR {{ report.refund_total }}</li>
+        <li><strong>Net: PKR {{ report.net }}</strong></li>
+    </ul>
+    <div class="table-wrap"><table>
+        <tr><th>Student</th><th>Course</th><th>Batch</th><th>Method</th><th>Amount</th><th>Date</th></tr>
+        {% for row in report.payments %}
+        <tr><td>{{ row.student }}</td><td>{{ row.course }}</td><td>{{ row.batch }}</td><td>{{ row.method }}</td><td>PKR {{ row.amount }}</td><td>{{ row.created_at }}</td></tr>
+        {% endfor %}
+        {% for row in report.refunds %}
+        <tr><td>{{ row.student }}</td><td>{{ row.course }}</td><td>{{ row.batch }}</td><td>refund</td><td>− PKR {{ row.amount }}</td><td>{{ row.created_at }}</td></tr>
+        {% endfor %}
+    </table></div>
+    {% else %}
+    <ul>
+        <li>Pending: {{ report.counts.pending }}</li>
+        <li>Active: {{ report.counts.active }}</li>
+        <li>Cancelled: {{ report.counts.cancelled }}</li>
+    </ul>
+    <div class="table-wrap"><table>
+        <tr><th>Student</th><th>Course</th><th>Batch</th><th>Status</th><th>Created</th></tr>
+        {% for row in report.rows %}
+        <tr><td>{{ row.student }}</td><td>{{ row.course }}</td><td>{{ row.batch }}</td><td>{{ row.status }}</td><td>{{ row.created_at }}</td></tr>
+        {% endfor %}
+    </table></div>
+    {% endif %}
+    {% endif %}
+{% endif %}
+{% endblock %}

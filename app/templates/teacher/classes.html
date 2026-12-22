@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}My classes{% endblock %}
+{% block content %}
+<h1>My classes</h1>
+{% if batches %}
+<ul>
+    {% for batch in batches %}
+    <li><a href="/teacher/classes/{{ batch.batch_id }}">{{ batch.course_name }} – {{ batch.batch_name }}</a>
+        ({{ batch.academy_name }}, {{ batch.days }} {{ batch.start_time }}–{{ batch.end_time }})</li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>You have no current classes.</p>
+{% endif %}
+{% endblock %}

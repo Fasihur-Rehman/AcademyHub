@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Courses{% endblock %}
+{% block content %}
+<h1>Courses</h1>
+{% if courses %}
+<div class="table-wrap"><table>
+    <tr><th>Name</th><th>Program</th><th>Level</th><th>Fee</th><th>Weeks</th><th>Shown</th><th></th></tr>
+    {% for course in courses %}
+    <tr><td>{{ course.name }}</td><td>{{ course.program }}</td><td>{{ course.level }}</td>
+        <td>PKR {{ course.fee }}</td><td>{{ course.duration_weeks }}</td>
+        <td>{{ "Yes" if course.available else "Hidden" }}</td>
+        <td><a href="/academy/courses/{{ course.id }}">Edit</a> · <a href="/academy/courses/{{ course.id }}/remove">Remove</a></td></tr>
+    {% endfor %}
+</table></div>
+{% else %}
+<p>You have no courses yet. Add your first course below.</p>
+{% endif %}
+<h2>Add a course</h2>
+<form method="post" action="/academy/courses">
+    {% include "academy/course_fields.html" %}
+    <button type="submit">Add course</button>
+</form>
+{% endblock %}
