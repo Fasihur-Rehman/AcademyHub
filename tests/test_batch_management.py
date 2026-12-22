@@ -227,3 +227,46 @@ def test_unapproved_admin_cannot_create_a_batch(database):
         },
     )
     assert response.status_code == 403
+
+
+def test_approved_admin_batch_routes_add_update_and_close(database):
+    """The approved academy screens complete the batch lifecycle."""
+    admin_id = create_user(
+        "Admin", "approved@example.test", "03000000001", "password1", "academy_admin"
+    )
+    teacher_id = create_user(
+        "Teacher", "teacher@example.test", "03000000002", "password1", "teacher"
+    )
+    connection = get_connection()
+    try:
+        academy_id, course_id = _academy(connection, "Approved Academy", admin_id)
+        connection.execute(
+            "INSERT INTO academy_staff (academy_id, user_id) VALUES (?, ?)",
+            (academy_id, teacher_id),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    from app.main import app
+
+    client = TestClient(app)
+    client.post("/login", data={"email": "approved@example.test", "password": "password1"})
+    assert client.get("/academy/batches").status_code == 200
+    data = {
+        "course_id": str(course_id),
+        "teacher_id": str(teacher_id),
+        **_schedule(),
+    }
+    created = client.post("/academy/batches", data=data)
+    assert created.status_code == 200 and "Morning batch" in created.text
+    connection = get_connection()
+    try:
+        batch_id = connection.execute(
+            "SELECT id FROM batches WHERE course_id = ?", (course_id,)
+        ).fetchone()["id"]
+    finally:
+        connection.close()
+    updated = client.post(f"/academy/batches/{batch_id}/update", data=data)
+    assert updated.status_code == 200 and "Morning batch" in updated.text
+    closed = client.post(f"/academy/batches/{batch_id}/close")
+    assert closed.status_code == 200 and "This batch is closed" in closed.text
