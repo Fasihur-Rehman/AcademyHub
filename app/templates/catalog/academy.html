@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ academy.name }}{% endblock %}
+{% block content %}
+<h1>{{ academy.name }}</h1>
+<p>{{ academy.area }}, {{ academy.city }}</p>
+<p>{{ academy.address }}</p>
+<p>{{ academy.contact }} · {{ academy.email }}</p>
+<p>{{ academy.programs }}</p>
+<p>{{ academy.description }}</p>
+<p>Working hours: {{ academy.working_hours }}</p>
+<h2>Available courses</h2>
+{% if courses %}
+<ul>
+    {% for course in courses %}
+    <li><a href="/courses/{{ course.id }}">{{ course.name }}</a> — {{ course.program }}, {{ course.level }}; Rs {{ course.fee }}</li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>No courses are currently available.</p>
+{% endif %}
+{% endblock %}
