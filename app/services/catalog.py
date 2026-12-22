@@ -1,10 +1,25 @@
-"""Course and batch lookups. Haseeb replaces these stand-ins."""
+"""Course and batch lookup services."""
+
+from app.errors import NotFoundError
 
 
 def seats_left(connection, batch_id):
-    """Return free seats for a batch. # TEMP until Haseeb replaces this."""
-    _unused(connection, batch_id)
-    return 10
+    """Return capacity minus pending and active enrollments."""
+    row = connection.execute(
+        """
+        SELECT batches.capacity - COUNT(enrollments.id) AS seats_left
+        FROM batches
+        LEFT JOIN enrollments
+            ON enrollments.batch_id = batches.id
+            AND enrollments.status IN ('pending', 'active')
+        WHERE batches.id = ?
+        GROUP BY batches.id, batches.capacity
+        """,
+        (batch_id,),
+    ).fetchone()
+    if row is None:
+        raise NotFoundError("Batch not found. Choose an existing batch.")
+    return row["seats_left"]
 
 
 def get_batch(batch_id):
