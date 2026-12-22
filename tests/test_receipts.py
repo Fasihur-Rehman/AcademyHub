@@ -320,3 +320,49 @@ def test_frontdesk_verify_routes_and_scanner_asset():
     admin_ok = client.post("/frontdesk/verify", data={"token": token})
     assert admin_ok.status_code == 200
     assert "Valid receipt - allow student entry." in admin_ok.text
+
+
+def test_api_verify_route():
+    """JSON verification endpoint enforces roles, academy scope, and no-store caching."""
+    w = _make_world()
+    token = w["receipt"]["token"]
+    client = _build_client()
+
+    guest = client.get(f"/api/verify/{token}", follow_redirects=False)
+    assert guest.status_code == 303
+    assert guest.headers["location"] == "/login"
+
+    client.get(f"/_test/login/{w['student_id']}")
+    assert client.get(f"/api/verify/{token}").status_code == 403
+
+    client.get(f"/_test/login/{w['desk_id']}")
+    wrong = client.get("/api/verify/missing-token")
+    assert wrong.status_code == 200
+    assert wrong.headers["cache-control"] == "no-store"
+    assert wrong.json() == {
+        "valid": False,
+        "reason": "No receipt matched this QR code or token.",
+        "receipt": None,
+    }
+
+    ok = client.get(f"/api/verify/{token}")
+    assert ok.status_code == 200
+    assert ok.headers["cache-control"] == "no-store"
+    body = ok.json()
+    assert body["valid"] is True
+    assert body["reason"] == ""
+    assert body["receipt"]["number"] == w["receipt"]["number"]
+    assert body["receipt"]["student_name"] == "Student One"
+    assert "token" not in body["receipt"]
+
+    client.get(f"/_test/login/{w['other_desk']}")
+    cross = client.get(f"/api/verify/{token}")
+    assert cross.status_code == 200
+    assert cross.json()["valid"] is False
+    assert cross.json()["receipt"] is None
+    assert "different academy" in cross.json()["reason"]
+
+    client.get(f"/_test/login/{w['admin_id']}")
+    admin_ok = client.get(f"/api/verify/{token}")
+    assert admin_ok.status_code == 200
+    assert admin_ok.json()["valid"] is True
