@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Manage batches{% endblock %}
+{% block content %}
+<h1>Manage batches</h1>
+<h2>Add a batch</h2>
+{% if courses and teachers %}
+<form method="post" action="/academy/batches">
+    <label for="new-course">Course</label>
+    <select id="new-course" name="course_id" required>
+        {% for course in courses %}
+        <option value="{{ course.id }}">{{ course.name }}</option>
+        {% endfor %}
+    </select>
+    <label for="new-teacher">Teacher</label>
+    <select id="new-teacher" name="teacher_id" required>
+        {% for teacher in teachers %}
+        <option value="{{ teacher.id }}">{{ teacher.name }}</option>
+        {% endfor %}
+    </select>
+    <label for="new-name">Batch name</label>
+    <input id="new-name" name="name" required maxlength="100">
+    <label for="new-days">Days (comma-separated, e.g. Mon,Wed,Fri)</label>
+    <input id="new-days" name="days" required>
+    <label for="new-start-time">Start time</label>
+    <input id="new-start-time" name="start_time" type="time" required>
+    <label for="new-end-time">End time</label>
+    <input id="new-end-time" name="end_time" type="time" required>
+    <label for="new-start-date">Start date</label>
+    <input id="new-start-date" name="start_date" type="date" required>
+    <label for="new-end-date">End date</label>
+    <input id="new-end-date" name="end_date" type="date" required>
+    <label for="new-capacity">Capacity</label>
+    <input id="new-capacity" name="capacity" type="number" min="1" step="1" required>
+    <button type="submit">Add batch</button>
+</form>
+{% else %}
+<p>Add an available course and an active teacher before creating a batch.</p>
+{% endif %}
+<h2>Current batches</h2>
+{% if batches %}
+{% for batch in batches %}
+<section>
+    <h3>{{ batch.name }} — {{ batch.course_name }} ({{ batch.teacher_name }})</h3>
+    <form method="post" action="/academy/batches/{{ batch.id }}/update">
+        <label for="course-{{ batch.id }}">Course</label>
+        <select id="course-{{ batch.id }}" name="course_id" required>
+            {% for course in courses %}
+            <option value="{{ course.id }}" {% if batch.course_id == course.id %}selected{% endif %}>{{ course.name }}</option>
+            {% endfor %}
+        </select>
+        <label for="teacher-{{ batch.id }}">Teacher</label>
+        <select id="teacher-{{ batch.id }}" name="teacher_id" required>
+            {% for teacher in teachers %}
+            <option value="{{ teacher.id }}" {% if batch.teacher_id == teacher.id %}selected{% endif %}>{{ teacher.name }}</option>
+            {% endfor %}
+        </select>
+        <label for="name-{{ batch.id }}">Batch name</label>
+        <input id="name-{{ batch.id }}" name="name" required maxlength="100" value="{{ batch.name }}">
+        <label for="days-{{ batch.id }}">Days</label>
+        <input id="days-{{ batch.id }}" name="days" required value="{{ batch.days }}">
+        <label for="start-time-{{ batch.id }}">Start time</label>
+        <input id="start-time-{{ batch.id }}" name="start_time" type="time" required value="{{ batch.start_time }}">
+        <label for="end-time-{{ batch.id }}">End time</label>
+        <input id="end-time-{{ batch.id }}" name="end_time" type="time" required value="{{ batch.end_time }}">
+        <label for="start-date-{{ batch.id }}">Start date</label>
+        <input id="start-date-{{ batch.id }}" name="start_date" type="date" required value="{{ batch.start_date }}">
+        <label for="end-date-{{ batch.id }}">End date</label>
+        <input id="end-date-{{ batch.id }}" name="end_date" type="date" required value="{{ batch.end_date }}">
+        <label for="capacity-{{ batch.id }}">Capacity</label>
+        <input id="capacity-{{ batch.id }}" name="capacity" type="number" min="1" step="1" required value="{{ batch.capacity }}">
+        <button type="submit">Save changes</button>
+    </form>
+    {% if not batch.closed %}
+    <form method="post" action="/academy/batches/{{ batch.id }}/close">
+        <button type="submit">Close batch</button>
+    </form>
+    {% else %}
+    <p>This batch is closed.</p>
+    {% endif %}
+</section>
+{% endfor %}
+{% else %}
+<p>No batches have been added.</p>
+{% endif %}
+{% endblock %}
