@@ -2,7 +2,6 @@
 
 from app.database import get_connection, log_action
 from app.errors import NotFoundError, ValidationError
-from app.services.accounts import list_teachers
 from app.services.notifications import notify
 from app.services.batch_rules import clean_batch, find_clash
 from app.validators import LEVELS, PROGRAMS, check_required
@@ -315,10 +314,12 @@ def _save_batch(connection, sql, values, user_id, action, name):
 
 def add_batch(academy_id, data):
     """Save a new batch after every rule passes. Return its id."""
+    from app.services.accounts import list_teachers
+    teachers = list_teachers(academy_id)
     connection = get_connection()
     try:
         connection.execute("BEGIN IMMEDIATE")
-        clean = clean_batch(connection, academy_id, data, list_teachers(academy_id))
+        clean = clean_batch(connection, academy_id, data, teachers)
         find_clash(connection, clean)
         batch_id = _save_batch(
             connection,
@@ -380,11 +381,13 @@ def _write_batch(connection, batch_id, clean):
 
 def update_batch(academy_id, batch_id, data):
     """Change a batch; notify its students after the save if the timing moved."""
+    from app.services.accounts import list_teachers
+    teachers = list_teachers(academy_id)
     connection = get_connection()
     try:
         connection.execute("BEGIN IMMEDIATE")
         old = _own_batch(connection, academy_id, batch_id)
-        clean = clean_batch(connection, academy_id, data, list_teachers(academy_id), batch_id)
+        clean = clean_batch(connection, academy_id, data, teachers, batch_id)
         find_clash(connection, clean, batch_id)
         _write_batch(connection, batch_id, clean)
         log_action(connection, data.get("user_id"), "update_batch", clean["name"])
