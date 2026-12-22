@@ -3,22 +3,25 @@
 {% block content %}
 <h1>{{ course.name }}</h1>
 <p><a href="/academies/{{ course.academy_id }}">{{ course.academy_name }}</a></p>
-<p>{{ course.description }}</p>
-<p>{{ course.program }} · {{ course.level }}</p>
-<p>Fee: Rs {{ course.fee }}</p>
-<p>Duration: {{ course.duration_weeks }} weeks</p>
-<h2>Current batches</h2>
-{% if batches %}
+<p>{{ course.description or "Not provided" }}</p>
 <ul>
-    {% for batch in batches %}
-    <li>
-        <strong>{{ batch.name }}</strong> — {{ batch.days }}, {{ batch.start_time }}–{{ batch.end_time }}
-        ({{ batch.start_date }} to {{ batch.end_date }}), Teacher: {{ batch.teacher_name }};
-        {{ batch.seats_left }} seats left{% if batch.closed %} — closed{% endif %}
-    </li>
-    {% endfor %}
+    <li>Fee: PKR {{ course.fee }}</li>
+    <li>Duration: {{ course.duration_weeks }} weeks</li>
+    <li>{{ course.program }}, {{ course.level }}</li>
 </ul>
+<h2>Batches</h2>
+{% if course.batches %}
+{% for batch in course.batches %}
+<div class="batch">
+    <h3>{{ batch.name }}</h3>
+    <p>{{ batch.days }}, {{ batch.start_time }}–{{ batch.end_time }}</p>
+    <p>Seats left: {% if batch.seats_left <= 0 %}Full{% else %}{{ batch.seats_left }}{% endif %}</p>
+    <p>Teacher: {{ batch.teacher_name }}. Qualification: {{ batch.qualification or "Not provided" }}.
+       Subjects: {{ batch.subjects or "Not provided" }}. Experience: {{ batch.experience or "Not provided" }}.</p>
+    {% if batch.seats_left > 0 %}<p><a href="/enroll/{{ batch.id }}">Enroll</a></p>{% endif %}
+</div>
+{% endfor %}
 {% else %}
-<p>No current batches are listed for this course.</p>
+<p>No open batches yet. Check again soon.</p>
 {% endif %}
 {% endblock %}
