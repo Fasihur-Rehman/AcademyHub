@@ -1,7 +1,7 @@
-"""Receipt list, detail page, QR code image, and PDF download routes."""
+"""Receipt list, detail page, QR code image, PDF download, and verification routes."""
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 
 from app.auth import get_academy_id, require_role
 from app.services.receipts import (
@@ -17,6 +17,7 @@ from app.utils import page_data, templates
 router = APIRouter()
 ALLOWED_VIEWERS = ("student", "academy_admin", "front_desk")
 VERIFIERS = ("front_desk", "academy_admin")
+
 
 @router.get("/receipts")
 def receipts_list(request: Request):
@@ -70,6 +71,7 @@ def receipt_pdf(request: Request, receipt_id: int):
         },
     )
 
+
 @router.get("/frontdesk/verify")
 def verify_page(request: Request):
     """Show the QR camera scanner and manual token verification form."""
@@ -95,6 +97,45 @@ def verify_submit(request: Request, token: str = Form("")):
         shown_token = token.strip()
     context.update({"result": result, "submitted_token": shown_token})
     return templates.TemplateResponse(request, "receipts/verify.html", context)
+
+
+@router.get("/api/verify/{token}")
+def api_verify_receipt(request: Request, token: str):
+    """Verify a receipt token as JSON for the signed-in academy's staff."""
+    user = require_role(request, *VERIFIERS)
+    academy_id = get_academy_id(user)
+    result = verify_token(token, academy_id=academy_id)
+    if not result["valid"]:
+        return JSONResponse(
+            content={"valid": False, "reason": result["reason"], "receipt": None},
+            headers={"Cache-Control": "no-store"},
+        )
+    r = result["receipt"]
+    return JSONResponse(
+        content={
+            "valid": True,
+            "reason": "",
+            "receipt": {
+                "id": r["id"],
+                "number": r["number"],
+                "student_name": r["student_name"],
+                "student_mobile": r["student_mobile"],
+                "academy_name": r["academy_name"],
+                "course_name": r["course_name"],
+                "batch_name": r["batch_name"],
+                "days": r["days"],
+                "start_time": r["start_time"],
+                "end_time": r["end_time"],
+                "amount": r["amount"],
+                "method": r["method"],
+                "paid_at": r["paid_at"],
+                "payment_status": r["payment_status"],
+                "enrollment_status": r["enrollment_status"],
+            },
+        },
+        headers={"Cache-Control": "no-store"},
+    )
+
 
 def _load_for_viewer(receipt_id, user):
     """Fetch a receipt after enforcing student ownership or academy access."""
