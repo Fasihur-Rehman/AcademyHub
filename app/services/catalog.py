@@ -93,6 +93,38 @@ def get_public_course(course_id):
     return dict(row)
 
 
+def list_public_course_batches(course_id):
+    """Return date-active batches for a publicly visible course."""
+    connection = get_connection()
+    try:
+        rows = connection.execute(
+            """
+            SELECT batches.id, batches.name, batches.days, batches.start_time,
+                   batches.end_time, batches.start_date, batches.end_date,
+                   batches.capacity, batches.closed,
+                   users.name AS teacher_name,
+                   MAX(0, batches.capacity - COUNT(enrollments.id)) AS seats_left
+            FROM batches
+            JOIN courses ON courses.id = batches.course_id
+            JOIN academies ON academies.id = courses.academy_id
+            JOIN users ON users.id = batches.teacher_id
+            LEFT JOIN enrollments
+                ON enrollments.batch_id = batches.id
+                AND enrollments.status IN ('pending', 'active')
+            WHERE courses.id = ?
+                AND courses.available = 1
+                AND academies.status = 'approved'
+                AND date(batches.end_date) >= date('now', 'localtime')
+            GROUP BY batches.id, users.name
+            ORDER BY batches.start_date, batches.start_time, batches.id
+            """,
+            (course_id,),
+        ).fetchall()
+    finally:
+        connection.close()
+    return [dict(row) for row in rows]
+
+
 def list_academy_courses(academy_id):
     """Return all courses owned by one academy for its management page."""
     connection = get_connection()

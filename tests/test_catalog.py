@@ -1,5 +1,7 @@
 """Tests for public academy and course browsing."""
 
+import datetime
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -106,3 +108,48 @@ def test_public_apis_filter_academies_and_courses(catalog_client):
     assert catalog_client.get(f"/api/academies/{approved_id}").status_code == 200
     assert catalog_client.get("/api/academies/2").status_code == 404
     assert catalog_client.get(f"/api/courses/{hidden_course}").status_code == 404
+
+
+def test_course_page_and_api_show_only_public_course_batches(catalog_client):
+    """Public course schedules count pending seats and retain closed state."""
+    connection = get_connection()
+    try:
+        _, course_id = _insert_academy(
+            connection, "Approved Academy", "approved"
+        )
+        teacher_id = connection.execute(
+            "INSERT INTO users (name, role) VALUES ('Teacher', 'teacher')"
+        ).lastrowid
+        today = datetime.date.today().isoformat()
+        batch_id = connection.execute(
+            """
+            INSERT INTO batches (
+                course_id, teacher_id, name, days, start_time, end_time,
+                start_date, end_date, capacity, closed
+            ) VALUES (?, ?, 'Today batch', 'Mon', '10:00', '11:00',
+                      ?, ?, 2, 1)
+            """,
+            (course_id, teacher_id, today, today),
+        ).lastrowid
+        student_id = connection.execute(
+            "INSERT INTO users (name, role) VALUES ('Student', 'student')"
+        ).lastrowid
+        connection.execute(
+            """
+            INSERT INTO enrollments (student_id, batch_id, status, created_at)
+            VALUES (?, ?, 'pending', '2026-01-01 10:00:00')
+            """,
+            (student_id, batch_id),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    page = catalog_client.get(f"/courses/{course_id}")
+    assert page.status_code == 200
+    assert "Today batch" in page.text
+    batches = catalog_client.get(f"/api/courses/{course_id}/batches")
+    assert batches.status_code == 200
+    assert batches.json()[0]["seats_left"] == 1
+    assert batches.json()[0]["closed"] == 1
+    assert catalog_client.get("/api/courses/99999/batches").status_code == 404
