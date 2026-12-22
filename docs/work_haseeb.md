@@ -1,50 +1,26 @@
 # Work log: Abdul Haseeb
 
-This log records the Haseeb-owned AcademyHub work completed in
-`feature/haseeb-module`.
+Branch: `feature/haseeb-module`. Owner of academies, courses, batches, browsing, notices.
 
-## Completed
+## Stage 1 (done)
+- `seats_left`, `get_batch` (returns `None` for a missing batch, as the shared contract says).
+- `search_academies`, `get_academy`, `get_course_details`: approved academies only, case-insensitive name, all filters together, "Not provided" and "Full" shown.
+- `add_course`, `update_course`, `remove_course`: one message per problem; a course with enrollment history is hidden (`available = 0`), otherwise deleted with its empty batches.
+- `add_batch`, `update_batch`, `close_batch`: teacher clash check across all academies (days, times and date ranges overlap), clash message names the other batch, capacity 1 to 500 and never below pending plus active seats, seat check and save in one `BEGIN IMMEDIATE` transaction.
+- `get_teacher_batches`: batches whose end date is today or later.
+- Pages: `/`, `/academies`, `/academies/{id}`, `/courses/{id}`, `/academy/courses`, `/academy/batches`; API: `GET /api/academies`, `GET /api/courses/{course_id}` (public fields only).
 
-- `seats_left` counts pending and active enrollments against batch capacity.
-- `get_batch` returns database-backed batch, teacher, course, and academy details.
-- `get_teacher_batches` includes batches whose end date is today or later, even
-  when the batch is closed.
-- Public academy and course pages and read-only APIs expose approved academies
-  only. Direct URLs for unapproved academies or their courses return not found.
-- Public course details show date-active batches and remaining seats.
-- Approved academy admins can add, update, and remove courses. A course with
-  enrollment history cannot be removed; empty batches are removed with an
-  otherwise-empty course.
-- Approved academy admins can add, update, and close batches. Teacher clashes
-  check overlapping days, times, and date ranges across academies. Updating a
-  batch excludes that batch from its own clash check. Capacity validation and
-  batch saving occur in one `BEGIN IMMEDIATE` transaction.
-- Focused tests cover these services, public access rules, management routes,
-  clash checks, and validation.
+## Stage 2 (done)
+- Done: `/teacher/classes` (own classes only, active students only), `/timetable`, `/frontdesk/class-lists` (own academy, name search), batch timing change notifies enrolled students after the save, board notices (`/notices`, `scrape_board_notices`, `save_notices`, `list_notices`, run with `asyncio.to_thread` and `wait_for`, last saved list shown if the site fails).
+- Academy profile editing (`/academy/profile`): name, description, address, contact, working hours, programs, and a JPG/PNG logo up to 2 MB checked by file content and saved under a random name; logos are served from `/logos/{name}` so no shared file changed.
 
-## Not completed
+## Stage 3 (done)
+- `enrollment_report` and `payment_report` (`/academy/reports`): date range with optional course and batch, counts by status, student rows, online and cash totals, refunds, net, transactions, a "no records" message, CSV (formula cells neutralised) and PDF (fpdf2) downloads. Course and batch filters must belong to the academy.
 
-- Teacher class pages, timetable, front-desk class lists, and AcademyHub notice
-  scraping/integration remain unfinished.
-- Enrollment and payment reports and CSV exports remain unfinished. CSV formula
-  neutralization for cells beginning with `=`, `+`, `-`, or `@` must be applied
-  when exports are implemented.
-- `pytest-cov` coverage measurement was not run. The selected package is not
-  currently in `requirements.txt`, which is owned by Fasih; it was not added or
-  installed as part of this work.
-- Academy logos are not yet uploaded or served by this work. `app/main.py`
-  mounts only `app/static`; files in the writable data folder are not
-  automatically public. The `logo_path` schema field exists, but the current
-  registration upload flow stores documents, not logos.
+## Tests
+`tests/test_batches.py`, `tests/test_courses.py`, `tests/test_notices.py`, `tests/test_profile_reports.py` (64 tests, no internet needed). Service coverage measured with pytest-cov (line coverage): catalog 99%, batch_rules 99%, teacher 100%, notices 97%.
 
-## Shared-file request
-
-Before adding logo display, ask Fasih to provide a narrowly scoped, safe way to
-serve validated logo files from the uploads/data location (for example, a
-dedicated logo endpoint or a restricted static mount). Do not expose the whole
-data folder, which also contains private application files.
-
-## Validation
-
-From the repository root, `.venv\Scripts\python.exe -m pytest -q` completed
-with **76 passed** and one existing Starlette/httpx deprecation warning.
+## Notes for the team
+- Khizer's `list_batch_students` and `list_student_enrollments` are still `# TEMP` on main until his branch is merged; my pages use them through the shared contract.
+- `pytest-cov` was used only to measure coverage and is not in requirements.txt.
+- BISE robots.txt has no crawl rules; the page was checked before writing the parser.

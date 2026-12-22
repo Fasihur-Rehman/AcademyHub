@@ -1,184 +1,188 @@
-"""Tests for academy batch services."""
+"""Tests for seats, batch lookup, batch management and teacher classes."""
 
 import pytest
 
-from app.database import get_connection, init_db
-from app.errors import NotFoundError
-from app.services.catalog import get_batch, seats_left
-from app.services.teacher import get_teacher_batches
+from app.database import get_connection
+from app.errors import NotAllowedError, NotFoundError, ValidationError
+from app.services import catalog
+from app.services.catalog import add_batch, close_batch, get_batch, seats_left, update_batch
+from app.services.teacher import get_class_details, get_teacher_batches, group_by_day
+from tests.catalog_helpers import (add_academy, add_batch as make_batch, add_course, add_enrollment,
+                                   add_teacher, batch_form, database, run_sql, world)
+
+__all__ = ["database"]
 
 
-@pytest.fixture
-def database(tmp_path, monkeypatch):
-    """Create an isolated test database."""
-    db_file = tmp_path / "batches.db"
-    monkeypatch.setenv("ACADEMYHUB_DB", str(db_file))
-    init_db()
-    return db_file
-
-
-def _insert_user(connection, name, role):
-    """Insert a minimal account and return its id."""
-    cursor = connection.execute(
-        "INSERT INTO users (name, role) VALUES (?, ?)",
-        (name, role),
-    )
-    return cursor.lastrowid
-
-
-def _insert_batch(
-    connection,
-    capacity,
-    academy_status="approved",
-    teacher_id=None,
-    end_date="2026-12-31",
-    closed=0,
-):
-    """Insert the related academy, course, and batch test records."""
-    admin_id = _insert_user(connection, "Academy Admin", "academy_admin")
-    if teacher_id is None:
-        teacher_id = _insert_user(connection, "Teacher", "teacher")
-    academy_id = connection.execute(
-        """
-        INSERT INTO academies (
-            admin_id, name, area, city, address, contact, email, programs,
-            description, working_hours, status
-        )
-        VALUES (?, 'Test Academy', 'Area', 'Peshawar', 'Address', '03000000000',
-                'academy@example.test', 'Arts', 'Description', 'Weekdays', ?)
-        """,
-        (admin_id, academy_status),
-    ).lastrowid
-    course_id = connection.execute(
-        """
-        INSERT INTO courses (
-            academy_id, name, description, program, level, fee, duration_weeks
-        )
-        VALUES (?, 'Test Course', 'Description', 'Arts', '9th', 1000, 10)
-        """,
-        (academy_id,),
-    ).lastrowid
-    batch_id = connection.execute(
-        """
-        INSERT INTO batches (
-            course_id, teacher_id, name, days, start_time, end_time,
-            start_date, end_date, capacity, closed
-        )
-        VALUES (?, ?, 'Test Batch', 'Mon,Wed', '15:00', '16:00',
-                '2026-01-01', ?, ?, ?)
-        """,
-        (course_id, teacher_id, end_date, capacity, closed),
-    ).lastrowid
-    return batch_id
-
-
-def _insert_enrollment(connection, batch_id, status):
-    """Insert one enrollment with the requested seat-counting status."""
-    student_id = _insert_user(connection, f"Student {status}", "student")
-    connection.execute(
-        """
-        INSERT INTO enrollments (student_id, batch_id, status, created_at)
-        VALUES (?, ?, ?, '2026-01-01 12:00:00')
-        """,
-        (student_id, batch_id, status),
-    )
-
-
-def test_seats_left_counts_pending_and_active_only(database):
-    """Pending and active holds consume seats; cancelled records do not."""
+def _seats(batch_id):
+    """Read seats_left with its own connection."""
     connection = get_connection()
     try:
-        batch_id = _insert_batch(connection, 4)
-        _insert_enrollment(connection, batch_id, "pending")
-        _insert_enrollment(connection, batch_id, "active")
-        _insert_enrollment(connection, batch_id, "cancelled")
-        connection.commit()
-        assert seats_left(connection, batch_id) == 2
+        return seats_left(connection, batch_id)
     finally:
         connection.close()
 
 
-def test_seats_left_returns_capacity_when_batch_is_empty(database):
-    """An empty batch has all its capacity available."""
+def test_seats_count_pending_and_active_not_cancelled(database):
+    ids = world(capacity=4)
+    for status in ("pending", "active", "cancelled"):
+        add_enrollment(ids["batch"], status)
+    assert _seats(ids["batch"]) == 2
+
+
+def test_seats_full_batch_is_zero_and_missing_batch_raises(database):
+    ids = world(capacity=1)
+    add_enrollment(ids["batch"], "active")
+    assert _seats(ids["batch"]) == 0
+    with pytest.raises(NotFoundError):
+        _seats(999)
+
+
+def test_get_batch_returns_contract_fields_or_none(database):
+    ids = world()
+    batch = get_batch(ids["batch"])
+    assert batch["teacher_name"] == "Teacher One"
+    assert batch["academy_status"] == "approved"
+    assert "password_hash" not in batch
+    assert get_batch(999) is None
+
+
+def test_add_batch_saves_and_audits(database):
+    ids = world()
+    batch_id = add_batch(ids["academy"], batch_form(ids, user_id=ids["admin"]))
+    assert get_batch(batch_id)["name"] == "Evening"
     connection = get_connection()
     try:
-        batch_id = _insert_batch(connection, 7)
-        connection.commit()
-        assert seats_left(connection, batch_id) == 7
+        assert connection.execute("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'add_batch'").fetchone()["n"] == 1
     finally:
         connection.close()
 
 
-def test_seats_left_rejects_a_missing_batch(database):
-    """A missing batch raises a clear not-found error."""
-    connection = get_connection()
-    try:
-        with pytest.raises(NotFoundError, match="Choose an existing batch"):
-            seats_left(connection, 999)
-    finally:
-        connection.close()
+@pytest.mark.parametrize("changes, text", [
+    ({"days": "Funday"}, "class days"),
+    ({"start_time": "25:00"}, "HH:MM"),
+    ({"end_time": "16:00", "start_time": "17:00"}, "end time must be later"),
+    ({"end_date": "2025-01-01"}, "end date cannot be before"),
+    ({"capacity": "0"}, "1 to 500"),
+    ({"capacity": "501"}, "1 to 500"),
+    ({"name": " "}, "batch name"),
+])
+def test_add_batch_rejects_bad_input(database, changes, text):
+    ids = world()
+    with pytest.raises(ValidationError, match=text):
+        add_batch(ids["academy"], batch_form(ids, **changes))
 
 
-def test_get_batch_returns_joined_catalog_details(database):
-    """A batch lookup returns its teacher, course, and academy fields."""
-    connection = get_connection()
-    try:
-        batch_id = _insert_batch(connection, 7)
-        connection.commit()
-    finally:
-        connection.close()
-
-    assert get_batch(batch_id) == {
-        "id": batch_id,
-        "name": "Test Batch",
-        "days": "Mon,Wed",
-        "start_time": "15:00",
-        "end_time": "16:00",
-        "start_date": "2026-01-01",
-        "end_date": "2026-12-31",
-        "capacity": 7,
-        "closed": 0,
-        "teacher_id": 2,
-        "teacher_name": "Teacher",
-        "course_id": 1,
-        "course_name": "Test Course",
-        "fee": 1000,
-        "available": 1,
-        "academy_id": 1,
-        "academy_name": "Test Academy",
-        "academy_status": "approved",
-    }
+def test_add_batch_rejects_teacher_clash_and_names_the_batch(database):
+    ids = world()
+    with pytest.raises(ValidationError, match="Physics - Morning"):
+        add_batch(ids["academy"], batch_form(ids, days="Mon", start_time="15:30", end_time="16:30"))
 
 
-def test_get_batch_rejects_a_missing_batch(database):
-    """A missing batch raises a clear not-found error."""
-    with pytest.raises(NotFoundError, match="Choose an existing batch"):
-        get_batch(999)
+def test_touching_times_different_days_and_dates_do_not_clash(database):
+    ids = world()
+    add_batch(ids["academy"], batch_form(ids, days="Mon", start_time="16:00", end_time="17:00"))
+    add_batch(ids["academy"], batch_form(ids, name="Other days", days="Tue"))
+    late = batch_form(ids, name="Next year", days="Mon", start_time="15:00", end_time="16:00",
+                      start_date="2100-01-01", end_date="2100-06-01")
+    add_batch(ids["academy"], late)
 
 
-def test_get_teacher_batches_includes_today_and_future_even_when_closed(database):
-    """End date is inclusive; closed status does not remove an active batch."""
-    from datetime import date
+def test_clash_is_checked_across_academies(database):
+    ids = world()
+    other_academy, _ = add_academy("Other Academy")
+    other_course = add_course(other_academy, "Chemistry")
+    run_sql("INSERT INTO academy_staff (academy_id, user_id) VALUES (?, ?)", (other_academy, ids["teacher"]))
+    form = {"course_id": other_course, "teacher_id": ids["teacher"], "name": "Clash", "days": "Mon",
+            "start_time": "15:00", "end_time": "16:00", "start_date": "2026-01-01",
+            "end_date": "2026-12-31", "capacity": "5"}
+    with pytest.raises(ValidationError, match="already teaches"):
+        add_batch(other_academy, form)
 
-    connection = get_connection()
-    try:
-        teacher_id = _insert_user(connection, "Teacher", "teacher")
-        today = date.today().isoformat()
-        active_id = _insert_batch(connection, 5, teacher_id=teacher_id, end_date=today, closed=1)
-        _insert_batch(connection, 5, teacher_id=teacher_id, end_date="2000-01-01")
-        connection.commit()
-    finally:
-        connection.close()
 
-    assert get_teacher_batches(teacher_id) == [
-        {
-            "batch_id": active_id,
-            "academy_id": 1,
-            "academy_name": "Test Academy",
-            "course_name": "Test Course",
-            "batch_name": "Test Batch",
-            "days": "Mon,Wed",
-            "start_time": "15:00",
-            "end_time": "16:00",
-        }
+def test_add_batch_rejects_other_academys_course_and_teacher(database):
+    ids = world()
+    other_academy, _ = add_academy("Other Academy")
+    other_teacher = add_teacher(other_academy, "Other Teacher")
+    with pytest.raises(ValidationError, match="your academy's courses"):
+        add_batch(other_academy, batch_form(ids, teacher_id=other_teacher))
+    with pytest.raises(ValidationError, match="teacher from your academy"):
+        add_batch(ids["academy"], batch_form(ids, teacher_id=other_teacher))
+
+
+def test_update_batch_ignores_itself_and_blocks_low_capacity(database):
+    ids = world(capacity=3)
+    add_enrollment(ids["batch"], "pending")
+    add_enrollment(ids["batch"], "active")
+    form = batch_form(ids, name="Morning", days="Mon,Wed", start_time="15:00", end_time="16:00", capacity="5")
+    update_batch(ids["academy"], ids["batch"], form)
+    assert get_batch(ids["batch"])["capacity"] == 5
+    with pytest.raises(ValidationError, match="below the 2"):
+        update_batch(ids["academy"], ids["batch"], dict(form, capacity="1"))
+
+
+def test_update_batch_notifies_students_after_the_save(database, monkeypatch):
+    ids = world()
+    add_enrollment(ids["batch"], "active")
+    seen = []
+
+    def fake_notify(user_id, message):
+        seen.append((user_id, message, get_batch(ids["batch"])["start_time"]))
+
+    monkeypatch.setattr(catalog, "notify", fake_notify)
+    update_batch(ids["academy"], ids["batch"], batch_form(ids, name="Morning", days="Mon,Wed",
+                                                           start_time="10:00", end_time="11:00"))
+    assert len(seen) == 1 and seen[0][2] == "10:00"
+    seen.clear()
+    update_batch(ids["academy"], ids["batch"], batch_form(ids, name="Renamed", days="Mon,Wed",
+                                                           start_time="10:00", end_time="11:00"))
+    assert seen == []
+
+
+def test_update_and_close_refuse_another_academys_batch(database):
+    ids = world()
+    other_academy, _ = add_academy("Other Academy")
+    with pytest.raises(NotFoundError):
+        update_batch(other_academy, ids["batch"], batch_form(ids))
+    with pytest.raises(NotFoundError):
+        close_batch(other_academy, ids["batch"])
+
+
+def test_close_batch_keeps_students(database):
+    ids = world()
+    add_enrollment(ids["batch"], "active")
+    close_batch(ids["academy"], ids["batch"], ids["admin"])
+    assert get_batch(ids["batch"])["closed"] == 1
+    assert _seats(ids["batch"]) == 2
+
+
+def test_teacher_batches_only_current_and_own(database):
+    ids = world()
+    run_sql("UPDATE batches SET end_date = '2020-01-01' WHERE id = ?",
+            (make_batch(ids["course"], ids["teacher"], name="Old", days="Fri"),))
+    other = add_teacher(ids["academy"], "Second Teacher")
+    make_batch(ids["course"], other, name="Theirs", days="Sat")
+    mine = get_teacher_batches(ids["teacher"])
+    assert [row["batch_name"] for row in mine] == ["Morning"]
+    assert get_teacher_batches(None) == []
+    assert set(mine[0]) == {"batch_id", "academy_id", "academy_name", "course_name",
+                            "batch_name", "days", "start_time", "end_time"}
+
+
+def test_class_details_refuse_other_teachers_and_show_active_only(database, monkeypatch):
+    ids = world()
+    rows = [{"name": "A", "status": "active"}, {"name": "B", "status": "pending"}]
+    monkeypatch.setattr("app.services.teacher.list_batch_students", lambda batch_id: rows)
+    assert [s["name"] for s in get_class_details(ids["teacher"], ids["batch"])["students"]] == ["A"]
+    with pytest.raises(NotAllowedError):
+        get_class_details(12345, ids["batch"])
+
+
+def test_group_by_day_lists_active_rows_in_time_order():
+    rows = [
+        {"status": "active", "days": "Mon,Wed", "start_time": "16:00"},
+        {"status": "active", "days": "Mon", "start_time": "09:00"},
+        {"status": "pending", "days": "Tue", "start_time": "10:00"},
     ]
+    week = group_by_day(rows)
+    assert list(week) == ["Mon", "Wed"]
+    assert [row["start_time"] for row in week["Mon"]] == ["09:00", "16:00"]

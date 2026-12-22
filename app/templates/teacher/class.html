@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ batch.batch_name }}{% endblock %}
+{% block content %}
+<h1>{{ batch.course_name }} – {{ batch.batch_name }}</h1>
+<p>{{ batch.academy_name }}, {{ batch.days }} {{ batch.start_time }}–{{ batch.end_time }}</p>
+<h2>Active students</h2>
+{% if students %}
+<ul>{% for student in students %}<li>{{ student.name }} ({{ student.mobile }})</li>{% endfor %}</ul>
+{% else %}
+<p>No active students yet.</p>
+{% endif %}
+<p><a href="/teacher/classes">Back to classes</a></p>
+{% endblock %}

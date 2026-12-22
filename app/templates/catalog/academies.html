@@ -1,19 +1,31 @@
 {% extends "base.html" %}
-{% block title %}Browse academies{% endblock %}
+{% block title %}Academies{% endblock %}
 {% block content %}
-<h1>Browse academies</h1>
+<h1>Find an academy</h1>
+<form method="get" action="/academies">
+    <label>Name <input type="text" name="name" value="{{ form.name }}"></label>
+    <label>Area <input type="text" name="area" value="{{ form.area }}"></label>
+    <label>Program
+        <select name="program">
+            <option value="">Any</option>
+            {% for item in programs %}<option value="{{ item }}" {% if form.program == item %}selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>Level
+        <select name="level">
+            <option value="">Any</option>
+            {% for item in levels %}<option value="{{ item }}" {% if form.level == item %}selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select>
+    </label>
+    <button type="submit">Search</button>
+</form>
 {% if academies %}
 <ul>
-    {% for academy in academies %}
-    <li>
-        <h2><a href="/academies/{{ academy.id }}">{{ academy.name }}</a></h2>
-        <p>{{ academy.area }}, {{ academy.city }}</p>
-        <p>{{ academy.programs }}</p>
-        <p>{{ academy.description }}</p>
-    </li>
+    {% for item in academies %}
+    <li><a href="/academies/{{ item.id }}">{{ item.name }}</a> — {{ item.area }}, {{ item.city }} — {{ item.programs }}</li>
     {% endfor %}
 </ul>
 {% else %}
-<p>No approved academies are available yet.</p>
+<p>No academies match your search. Clear a filter and try again.</p>
 {% endif %}
 {% endblock %}
