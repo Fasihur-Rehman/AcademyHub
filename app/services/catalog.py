@@ -1,7 +1,10 @@
 """Course and batch lookup services."""
 
+import sqlite3
+
 from app.database import get_connection
-from app.errors import NotFoundError
+from app.errors import NotFoundError, ValidationError
+from app.validators import LEVELS, PROGRAMS, check_required
 
 
 def list_public_academies():
@@ -88,6 +91,160 @@ def get_public_course(course_id):
     if row is None:
         raise NotFoundError("Course not found. Choose an available course.")
     return dict(row)
+
+
+def list_academy_courses(academy_id):
+    """Return all courses owned by one academy for its management page."""
+    connection = get_connection()
+    try:
+        rows = connection.execute(
+            """
+            SELECT id, name, description, program, level, fee, duration_weeks, available
+            FROM courses
+            WHERE academy_id = ?
+            ORDER BY name, id
+            """,
+            (academy_id,),
+        ).fetchall()
+    finally:
+        connection.close()
+    return [dict(row) for row in rows]
+
+
+def create_course(academy_id, name, description, program, level, fee, duration_weeks):
+    """Validate and add one course to an academy."""
+    clean = _clean_course(name, description, program, level, fee, duration_weeks)
+    connection = get_connection()
+    try:
+        cursor = connection.execute(
+            """
+            INSERT INTO courses (
+                academy_id, name, description, program, level, fee, duration_weeks
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                academy_id,
+                clean["name"],
+                clean["description"],
+                clean["program"],
+                clean["level"],
+                clean["fee"],
+                clean["duration_weeks"],
+            ),
+        )
+        connection.commit()
+        return cursor.lastrowid
+    except sqlite3.Error:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def update_course(
+    academy_id, course_id, name, description, program, level, fee, duration_weeks
+):
+    """Validate and update a course owned by this academy."""
+    clean = _clean_course(name, description, program, level, fee, duration_weeks)
+    connection = get_connection()
+    try:
+        cursor = connection.execute(
+            """
+            UPDATE courses
+            SET name = ?, description = ?, program = ?, level = ?, fee = ?,
+                duration_weeks = ?
+            WHERE id = ? AND academy_id = ?
+            """,
+            (
+                clean["name"],
+                clean["description"],
+                clean["program"],
+                clean["level"],
+                clean["fee"],
+                clean["duration_weeks"],
+                course_id,
+                academy_id,
+            ),
+        )
+        if cursor.rowcount == 0:
+            raise NotFoundError("Course not found in your academy. Choose one from your course list.")
+        connection.commit()
+    except (NotFoundError, sqlite3.Error):
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def remove_course(academy_id, course_id):
+    """Delete an empty course and its empty batches atomically."""
+    connection = get_connection()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        course = connection.execute(
+            "SELECT id FROM courses WHERE id = ? AND academy_id = ?",
+            (course_id, academy_id),
+        ).fetchone()
+        if course is None:
+            raise NotFoundError("Course not found in your academy. Choose one from your course list.")
+        enrollment = connection.execute(
+            """
+            SELECT enrollments.id
+            FROM enrollments
+            JOIN batches ON batches.id = enrollments.batch_id
+            WHERE batches.course_id = ?
+            LIMIT 1
+            """,
+            (course_id,),
+        ).fetchone()
+        if enrollment is not None:
+            raise ValidationError(
+                "This course has enrollments. Keep it and mark it unavailable instead."
+            )
+        connection.execute("DELETE FROM batches WHERE course_id = ?", (course_id,))
+        connection.execute("DELETE FROM courses WHERE id = ?", (course_id,))
+        connection.commit()
+    except (NotFoundError, ValidationError, sqlite3.Error):
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def _clean_course(name, description, program, level, fee, duration_weeks):
+    """Return normalized course fields or explain the first invalid field."""
+    ok, clean_name = check_required(name, "course name", 100)
+    if not ok:
+        raise ValidationError(clean_name)
+    ok, clean_description = check_required(description, "course description", 1000)
+    if not ok:
+        raise ValidationError(clean_description)
+    if program not in PROGRAMS:
+        raise ValidationError("Choose a valid program.")
+    if level not in LEVELS:
+        raise ValidationError("Choose a valid class level.")
+    clean_fee = _course_integer(fee, "fee", minimum=0)
+    clean_duration = _course_integer(duration_weeks, "duration", minimum=1)
+    return {
+        "name": clean_name,
+        "description": clean_description,
+        "program": program,
+        "level": level,
+        "fee": clean_fee,
+        "duration_weeks": clean_duration,
+    }
+
+
+def _course_integer(value, label, minimum):
+    """Parse a non-negative fee or a positive duration."""
+    try:
+        number = int(str(value).strip())
+    except (TypeError, ValueError):
+        raise ValidationError(f"Enter a whole-number {label}.") from None
+    if number < minimum:
+        raise ValidationError(f"The {label} must be at least {minimum}.")
+    return number
 
 
 def seats_left(connection, batch_id):

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Manage courses{% endblock %}
+{% block content %}
+<h1>Manage courses</h1>
+<h2>Add a course</h2>
+<form method="post" action="/academy/courses">
+    <label for="new-name">Course name</label>
+    <input id="new-name" name="name" required maxlength="100" value="{{ form.name }}">
+    <label for="new-description">Description</label>
+    <textarea id="new-description" name="description" required maxlength="1000">{{ form.description }}</textarea>
+    <label for="new-program">Program</label>
+    <select id="new-program" name="program" required>
+        {% for option in ["Pre-Medical", "Engineering", "Computer Science", "Arts"] %}
+        <option value="{{ option }}" {% if form.program == option %}selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+    </select>
+    <label for="new-level">Level</label>
+    <select id="new-level" name="level" required>
+        {% for option in ["9th", "10th", "1st Year", "2nd Year"] %}
+        <option value="{{ option }}" {% if form.level == option %}selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+    </select>
+    <label for="new-fee">Fee (rupees)</label>
+    <input id="new-fee" name="fee" type="number" min="0" step="1" required value="{{ form.fee }}">
+    <label for="new-duration">Duration (weeks)</label>
+    <input id="new-duration" name="duration_weeks" type="number" min="1" step="1" required value="{{ form.duration_weeks }}">
+    <button type="submit">Add course</button>
+</form>
+<h2>Current courses</h2>
+{% if courses %}
+{% for course in courses %}
+<section>
+    <h3>{{ course.name }}</h3>
+    <form method="post" action="/academy/courses/{{ course.id }}/update">
+        <label for="name-{{ course.id }}">Course name</label>
+        <input id="name-{{ course.id }}" name="name" required maxlength="100" value="{{ course.name }}">
+        <label for="description-{{ course.id }}">Description</label>
+        <textarea id="description-{{ course.id }}" name="description" required maxlength="1000">{{ course.description }}</textarea>
+        <label for="program-{{ course.id }}">Program</label>
+        <select id="program-{{ course.id }}" name="program" required>
+            {% for option in ["Pre-Medical", "Engineering", "Computer Science", "Arts"] %}
+            <option value="{{ option }}" {% if course.program == option %}selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+        </select>
+        <label for="level-{{ course.id }}">Level</label>
+        <select id="level-{{ course.id }}" name="level" required>
+            {% for option in ["9th", "10th", "1st Year", "2nd Year"] %}
+            <option value="{{ option }}" {% if course.level == option %}selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+        </select>
+        <label for="fee-{{ course.id }}">Fee (rupees)</label>
+        <input id="fee-{{ course.id }}" name="fee" type="number" min="0" step="1" required value="{{ course.fee }}">
+        <label for="duration-{{ course.id }}">Duration (weeks)</label>
+        <input id="duration-{{ course.id }}" name="duration_weeks" type="number" min="1" step="1" required value="{{ course.duration_weeks }}">
+        <button type="submit">Save changes</button>
+    </form>
+    <form method="post" action="/academy/courses/{{ course.id }}/remove">
+        <button type="submit">Remove course</button>
+    </form>
+</section>
+{% endfor %}
+{% else %}
+<p>No courses have been added.</p>
+{% endif %}
+{% endblock %}
