@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ course.name }}{% endblock %}
+{% block content %}
+<h1>{{ course.name }}</h1>
+<p><a href="/academies/{{ course.academy_id }}">{{ course.academy_name }}</a></p>
+<p>{{ course.description }}</p>
+<p>{{ course.program }} · {{ course.level }}</p>
+<p>Fee: Rs {{ course.fee }}</p>
+<p>Duration: {{ course.duration_weeks }} weeks</p>
+{% endblock %}

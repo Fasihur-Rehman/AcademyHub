@@ -4,6 +4,92 @@ from app.database import get_connection
 from app.errors import NotFoundError
 
 
+def list_public_academies():
+    """Return only approved academies for public browsing."""
+    connection = get_connection()
+    try:
+        rows = connection.execute(
+            """
+            SELECT id, name, area, city, programs, description
+            FROM academies
+            WHERE status = 'approved'
+            ORDER BY name, id
+            """
+        ).fetchall()
+    finally:
+        connection.close()
+    return [dict(row) for row in rows]
+
+
+def get_public_academy(academy_id):
+    """Return an approved academy or treat it as not found."""
+    connection = get_connection()
+    try:
+        row = connection.execute(
+            """
+            SELECT id, name, area, city, address, contact, email, programs,
+                   description, working_hours
+            FROM academies
+            WHERE id = ? AND status = 'approved'
+            """,
+            (academy_id,),
+        ).fetchone()
+    finally:
+        connection.close()
+    if row is None:
+        raise NotFoundError("Academy not found. Choose an approved academy.")
+    return dict(row)
+
+
+def list_public_courses(academy_id=None):
+    """Return available courses belonging to approved academies."""
+    connection = get_connection()
+    try:
+        query = """
+            SELECT courses.id, courses.academy_id, courses.name,
+                   courses.description, courses.program, courses.level,
+                   courses.fee, courses.duration_weeks,
+                   academies.name AS academy_name
+            FROM courses
+            JOIN academies ON academies.id = courses.academy_id
+            WHERE academies.status = 'approved' AND courses.available = 1
+        """
+        parameters = ()
+        if academy_id is not None:
+            query += " AND academies.id = ?"
+            parameters = (academy_id,)
+        query += " ORDER BY courses.name, courses.id"
+        rows = connection.execute(query, parameters).fetchall()
+    finally:
+        connection.close()
+    return [dict(row) for row in rows]
+
+
+def get_public_course(course_id):
+    """Return an available course from an approved academy or not found."""
+    connection = get_connection()
+    try:
+        row = connection.execute(
+            """
+            SELECT courses.id, courses.academy_id, courses.name,
+                   courses.description, courses.program, courses.level,
+                   courses.fee, courses.duration_weeks,
+                   academies.name AS academy_name
+            FROM courses
+            JOIN academies ON academies.id = courses.academy_id
+            WHERE courses.id = ?
+                AND courses.available = 1
+                AND academies.status = 'approved'
+            """,
+            (course_id,),
+        ).fetchone()
+    finally:
+        connection.close()
+    if row is None:
+        raise NotFoundError("Course not found. Choose an available course.")
+    return dict(row)
+
+
 def seats_left(connection, batch_id):
     """Return capacity minus pending and active enrollments."""
     row = connection.execute(

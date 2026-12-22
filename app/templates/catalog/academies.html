@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Browse academies{% endblock %}
+{% block content %}
+<h1>Browse academies</h1>
+{% if academies %}
+<ul>
+    {% for academy in academies %}
+    <li>
+        <h2><a href="/academies/{{ academy.id }}">{{ academy.name }}</a></h2>
+        <p>{{ academy.area }}, {{ academy.city }}</p>
+        <p>{{ academy.programs }}</p>
+        <p>{{ academy.description }}</p>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>No approved academies are available yet.</p>
+{% endif %}
+{% endblock %}
