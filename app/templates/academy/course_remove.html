@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Remove course{% endblock %}
+{% block content %}
+<h1>Remove {{ course.name }}?</h1>
+<p>If students have enrolled, the course is hidden instead of deleted. Otherwise it is deleted with its empty batches.</p>
+<form method="post" action="/academy/courses/{{ course.id }}/remove">
+    <button type="submit">Yes, remove it</button>
+</form>
+<p><a href="/academy/courses">Cancel</a></p>
+{% endblock %}

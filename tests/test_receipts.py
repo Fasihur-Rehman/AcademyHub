@@ -331,13 +331,14 @@ def test_frontdesk_verify_routes_and_scanner_asset():
 
 
 def test_api_verify_is_frontdesk_only_and_hides_other_academies():
-    """GET /api/verify/{token} restricts access to front desk and returns structured results."""
+    """GET /api/verify/{token} restricts access to front desk, uses no-store, and returns result statuses."""
     w = _make_world()
     token = w["receipt"]["token"]
     client = _build_client()
 
     guest = client.get(f"/api/verify/{token}", follow_redirects=False)
     assert guest.status_code == 303
+    assert guest.headers["location"] == "/login"
 
     client.get(f"/_test/login/{w['student_id']}")
     assert client.get(f"/api/verify/{token}").status_code == 403
@@ -348,13 +349,17 @@ def test_api_verify_is_frontdesk_only_and_hides_other_academies():
     client.get(f"/_test/login/{w['desk_id']}")
     ok = client.get(f"/api/verify/{token}")
     assert ok.status_code == 200
+    assert ok.headers["cache-control"] == "no-store"
     data = ok.json()
     assert data["result"] == "Valid"
     assert data["valid"] is True
     assert data["receipt"]["number"] == w["receipt"]["number"]
     assert data["receipt"]["student_name"] == "Student One"
+    assert "token" not in data["receipt"]
 
-    missing = client.get("/api/verify/no-such-token").json()
+    missing_resp = client.get("/api/verify/no-such-token")
+    assert missing_resp.headers["cache-control"] == "no-store"
+    missing = missing_resp.json()
     assert missing["result"] == "Invalid"
     assert missing["receipt"] is None
 

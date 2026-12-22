@@ -24,6 +24,7 @@ from app.routes import (
     platform_admin,
     receipts,
     refunds,
+    reports,
     teacher,
 )
 from app.utils import data_path, page_data, resource_path, templates
@@ -79,6 +80,7 @@ def _mount_routes(app):
         payments,
         receipts,
         refunds,
+        reports,
     ):
         app.include_router(module.router)
 

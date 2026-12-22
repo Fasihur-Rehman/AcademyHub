@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Academy profile{% endblock %}
+{% block content %}
+<h1>Academy profile</h1>
+{% if logo_path %}<img src="/logos/{{ logo_path.split('/')[-1] }}" alt="Current logo" width="120">{% endif %}
+<form method="post" action="/academy/profile" enctype="multipart/form-data">
+    <label>Academy name <input type="text" name="name" value="{{ form.name }}" required></label>
+    <label>Description <textarea name="description" required>{{ form.description }}</textarea></label>
+    <label>Address <input type="text" name="address" value="{{ form.address }}" required></label>
+    <label>Contact <input type="text" name="contact" value="{{ form.contact }}" required></label>
+    <label>Working hours <input type="text" name="working_hours" value="{{ form.working_hours }}" required></label>
+    <label>Programs (comma separated: {{ programs|join(", ") }}) <input type="text" name="programs" value="{{ form.programs }}" required></label>
+    <label>Logo (JPG or PNG, up to 2 MB) <input type="file" name="logo" accept="image/png,image/jpeg"></label>
+    <button type="submit">Save profile</button>
+</form>
+{% endblock %}

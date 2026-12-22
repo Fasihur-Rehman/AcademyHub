@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Edit course{% endblock %}
+{% block content %}
+<h1>Edit course</h1>
+<form method="post" action="/academy/courses/{{ form.id }}">
+    {% include "academy/course_fields.html" %}
+    <button type="submit">Save changes</button>
+</form>
+<p><a href="/academy/courses">Back to courses</a></p>
+{% endblock %}

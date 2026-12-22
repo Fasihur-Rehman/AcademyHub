@@ -1,12 +1,10 @@
-"""Receipt list, detail page, QR code image, and PDF download routes."""
+"""Receipt list, detail page, QR code image, PDF download, and verification routes."""
 
 import logging
 import sqlite3
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse, Response
-
-logger = logging.getLogger(__name__)
 
 from app.auth import get_academy_id, require_role
 from app.services.receipts import (
@@ -19,9 +17,11 @@ from app.services.receipts import (
 )
 from app.utils import page_data, templates
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 ALLOWED_VIEWERS = ("student", "academy_admin", "front_desk")
 VERIFIERS = ("front_desk", "academy_admin")
+
 
 @router.get("/receipts")
 def receipts_list(request: Request):
@@ -74,6 +74,7 @@ def receipt_pdf(request: Request, receipt_id: int):
             "Cache-Control": "no-store",
         },
     )
+
 
 @router.get("/frontdesk/verify")
 def verify_page(request: Request):
@@ -131,8 +132,12 @@ def api_verify(request: Request, token: str):
                 "receipt": None,
             },
             status_code=500,
+            headers={"Cache-Control": "no-store"},
         )
-    return JSONResponse(_api_verify_body(result))
+    return JSONResponse(
+        _api_verify_body(result),
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 def _api_verify_body(result):
@@ -153,6 +158,8 @@ def _api_verify_body(result):
             "id": receipt["id"],
             "number": receipt["number"],
             "student_name": receipt["student_name"],
+            "student_mobile": receipt["student_mobile"],
+            "academy_name": receipt["academy_name"],
             "course_name": receipt["course_name"],
             "batch_name": receipt["batch_name"],
             "days": receipt["days"],
@@ -161,6 +168,7 @@ def _api_verify_body(result):
             "amount": receipt["amount"],
             "method": receipt["method"],
             "paid_at": receipt["paid_at"],
+            "payment_status": receipt["payment_status"],
             "enrollment_status": receipt["enrollment_status"],
         },
     }
