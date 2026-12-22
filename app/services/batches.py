@@ -245,6 +245,7 @@ def _validate_time_range(days, start_time, end_time):
         if (
             len(text) != 5
             or text[2] != ":"
+            or not text.isascii()
             or not text[:2].isdigit()
             or not text[3:].isdigit()
         ):

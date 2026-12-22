@@ -232,7 +232,7 @@ def remove_course(academy_id, course_id):
         ).fetchone()
         if enrollment is not None:
             raise ValidationError(
-                "This course has enrollments. Keep it and mark it unavailable instead."
+                "This course has enrollments and cannot be removed."
             )
         connection.execute("DELETE FROM batches WHERE course_id = ?", (course_id,))
         connection.execute("DELETE FROM courses WHERE id = ?", (course_id,))

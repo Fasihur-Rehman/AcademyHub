@@ -83,7 +83,7 @@ def academy_api(academy_id: int):
 
 
 @router.get("/api/courses")
-def courses_api(academy_id: int = None):
+def courses_api(academy_id: int | None = None):
     """Return available courses at approved academies, optionally filtered."""
     return list_public_courses(academy_id)
 
